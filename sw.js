@@ -1,5 +1,9 @@
-const CACHE = 'pdf-atolyesi-v254';
-const ASSETS = ['./', './index.html', './style.css', './app.js', './ocr.js', './manifest.json', './icon.svg'];
+const VERSION = 'v2.9.11';
+const CACHE = `pdf-atolyesi-${VERSION}`;
+const ASSETS = [
+  './', './index.html', './style.css', './app.js', './ocr.js',
+  './export.js', './image-export.js', './manifest.json', './icon.svg'
+];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));
