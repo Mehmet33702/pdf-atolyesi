@@ -63,4 +63,3 @@ python -m http.server 8000
 * [IBM Plex Sans](https://fonts.google.com/specimen/IBM+Plex+Sans) (SIL OFL 1.1)
 * [DejaVu Fonts](https://dejavu-fonts.github.io/) (Bitstream Vera / DejaVu Lisansı)
 
-Bu proje [MIT Lisansı](LICENSE) ile lisanslanmıştır.
