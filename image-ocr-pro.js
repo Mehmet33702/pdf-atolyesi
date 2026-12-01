@@ -170,6 +170,308 @@
     return bestT;
   }
 
+
+  /* ======================================================================
+     0) Fotoğraftaki kâğıdı bul, perspektifi ve yamukluğu düzelt
+     ====================================================================== */
+  function findPaperQuad(rgba, w, h) {
+    const tw = Math.min(320, w);
+    const th = Math.max(8, Math.round((h * tw) / w));
+    const sx = w / tw;
+    const sy = h / th;
+    const stX = Math.max(1, Math.floor(sx / 2));
+    const stY = Math.max(1, Math.floor(sy / 2));
+    const lum = new Uint8Array(tw * th);
+    for (let y = 0; y < th; y++) {
+      for (let x = 0; x < tw; x++) {
+        let sum = 0,
+          n = 0;
+        const xa = Math.floor(x * sx);
+        const ya = Math.floor(y * sy);
+        const xb = Math.min(w, Math.floor((x + 1) * sx));
+        const yb = Math.min(h, Math.floor((y + 1) * sy));
+        for (let yy = ya; yy < yb; yy += stY) {
+          for (let xx = xa; xx < xb; xx += stX) {
+            const p = (yy * w + xx) * 4;
+            sum += (rgba[p] * 299 + rgba[p + 1] * 587 + rgba[p + 2] * 114) / 1000;
+            n++;
+          }
+        }
+        lum[y * tw + x] = n ? sum / n : 0;
+      }
+    }
+
+    const T = clamp(otsuThreshold(lum), 70, 200);
+    const mask = new Uint8Array(tw * th);
+    let paperCnt = 0;
+    let darkSum = 0;
+    for (let i = 0; i < mask.length; i++) {
+      if (lum[i] > T) {
+        mask[i] = 1;
+        paperCnt++;
+      } else darkSum += lum[i];
+    }
+    const paperFrac = paperCnt / mask.length;
+    if (paperFrac < 0.3 || paperFrac > 0.93) return null;
+    if (darkSum / (mask.length - paperCnt) > 125) return null;
+
+    // Kenar piksellerinin en az %35'i koyu olmalı (masa / ekran arka planı)
+    let bTot = 0,
+      bDark = 0;
+    for (let x = 0; x < tw; x++) {
+      bTot += 2;
+      if (!mask[x]) bDark++;
+      if (!mask[(th - 1) * tw + x]) bDark++;
+    }
+    for (let y = 0; y < th; y++) {
+      bTot += 2;
+      if (!mask[y * tw]) bDark++;
+      if (!mask[y * tw + tw - 1]) bDark++;
+    }
+    if (bDark / bTot < 0.35) return null;
+
+    // En büyük açık renkli bileşen = kâğıt
+    const seen = new Uint8Array(tw * th);
+    const queue = new Int32Array(tw * th);
+    let best = null;
+    for (let i0 = 0; i0 < mask.length; i0++) {
+      if (!mask[i0] || seen[i0]) continue;
+      let qh = 0,
+        qt = 0;
+      queue[qt++] = i0;
+      seen[i0] = 1;
+      const pts = [];
+      while (qh < qt) {
+        const i = queue[qh++];
+        pts.push(i);
+        const x = i % tw;
+        const y = (i - x) / tw;
+        if (x > 0 && mask[i - 1] && !seen[i - 1]) {
+          seen[i - 1] = 1;
+          queue[qt++] = i - 1;
+        }
+        if (x < tw - 1 && mask[i + 1] && !seen[i + 1]) {
+          seen[i + 1] = 1;
+          queue[qt++] = i + 1;
+        }
+        if (y > 0 && mask[i - tw] && !seen[i - tw]) {
+          seen[i - tw] = 1;
+          queue[qt++] = i - tw;
+        }
+        if (y < th - 1 && mask[i + tw] && !seen[i + tw]) {
+          seen[i + tw] = 1;
+          queue[qt++] = i + tw;
+        }
+      }
+      if (!best || pts.length > best.length) best = pts;
+    }
+    if (!best || best.length < tw * th * 0.3) return null;
+
+    let tl = null,
+      tr = null,
+      br = null,
+      bl = null;
+    let sTL = Infinity,
+      sBR = -Infinity,
+      sTR = -Infinity,
+      sBL = Infinity;
+    for (const i of best) {
+      const x = i % tw;
+      const y = (i - x) / tw;
+      if (x + y < sTL) {
+        sTL = x + y;
+        tl = [x, y];
+      }
+      if (x + y > sBR) {
+        sBR = x + y;
+        br = [x, y];
+      }
+      if (x - y > sTR) {
+        sTR = x - y;
+        tr = [x, y];
+      }
+      if (x - y < sBL) {
+        sBL = x - y;
+        bl = [x, y];
+      }
+    }
+
+    const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const lenT = dist(tl, tr);
+    const lenB = dist(bl, br);
+    const lenL = dist(tl, bl);
+    const lenR = dist(tr, br);
+    const minSide = Math.min(tw, th) * 0.25;
+    if (Math.min(lenT, lenB, lenL, lenR) < minSide) return null;
+
+    const cross = (a, b, c) =>
+      (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    const cs = [cross(tl, tr, br), cross(tr, br, bl), cross(br, bl, tl), cross(bl, tl, tr)];
+    if (!(cs.every((v) => v > 0) || cs.every((v) => v < 0))) return null;
+
+    const deg = (r) => Math.abs((r * 180) / Math.PI);
+    const dev = Math.max(
+      deg(Math.atan2(tr[1] - tl[1], tr[0] - tl[0])),
+      deg(Math.atan2(br[1] - bl[1], br[0] - bl[0])),
+      deg(Math.atan2(bl[0] - tl[0], bl[1] - tl[1])),
+      deg(Math.atan2(br[0] - tr[0], br[1] - tr[1])),
+    );
+    const ratio = Math.max(
+      Math.max(lenT, lenB) / Math.min(lenT, lenB),
+      Math.max(lenL, lenR) / Math.min(lenL, lenR),
+    );
+    if (dev < 1.5 && ratio < 1.04) return null;
+
+    // Kenar gölgesini dışarıda bırakmak için %1 içeri çek
+    const cx = (tl[0] + tr[0] + br[0] + bl[0]) / 4;
+    const cy = (tl[1] + tr[1] + br[1] + bl[1]) / 4;
+    const toFull = (pt) => {
+      const x = pt[0] + (cx - pt[0]) * 0.01;
+      const y = pt[1] + (cy - pt[1]) * 0.01;
+      return [(x + 0.5) * sx, (y + 0.5) * sy];
+    };
+    return { tl: toFull(tl), tr: toFull(tr), br: toFull(br), bl: toFull(bl), dev, ratio };
+  }
+
+  function solveHomography(dst, src) {
+    // dst (u,v) -> src (x,y), 4 nokta
+    const A = [];
+    for (let i = 0; i < 4; i++) {
+      const [u, v] = dst[i];
+      const [x, y] = src[i];
+      A.push([u, v, 1, 0, 0, 0, -u * x, -v * x, x]);
+      A.push([0, 0, 0, u, v, 1, -u * y, -v * y, y]);
+    }
+    for (let c = 0; c < 8; c++) {
+      let piv = c;
+      for (let r = c + 1; r < 8; r++)
+        if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
+      if (Math.abs(A[piv][c]) < 1e-12) return null;
+      [A[c], A[piv]] = [A[piv], A[c]];
+      for (let r = 0; r < 8; r++) {
+        if (r === c) continue;
+        const f = A[r][c] / A[c][c];
+        for (let k = c; k < 9; k++) A[r][k] -= f * A[c][k];
+      }
+    }
+    return A.slice(0, 8).map((row, i) => row[8] / row[i]);
+  }
+
+  function warpQuadToBBox(rgba, w, h, quad) {
+    const xs = [quad.tl[0], quad.tr[0], quad.br[0], quad.bl[0]];
+    const ys = [quad.tl[1], quad.tr[1], quad.br[1], quad.bl[1]];
+    const bx0 = clamp(Math.round(Math.min(...xs)), 0, w - 1);
+    const bx1 = clamp(Math.round(Math.max(...xs)), 1, w);
+    const by0 = clamp(Math.round(Math.min(...ys)), 0, h - 1);
+    const by1 = clamp(Math.round(Math.max(...ys)), 1, h);
+    const dw = bx1 - bx0;
+    const dh = by1 - by0;
+    if (dw < 8 || dh < 8) return null;
+
+    const H = solveHomography(
+      [[0, 0], [dw, 0], [dw, dh], [0, dh]],
+      [quad.tl, quad.tr, quad.br, quad.bl],
+    );
+    if (!H) return null;
+
+    const out = new Uint8ClampedArray(w * h * 4).fill(255);
+    for (let v = 0; v < dh; v++) {
+      for (let u = 0; u < dw; u++) {
+        const den = H[6] * (u + 0.5) + H[7] * (v + 0.5) + 1;
+        const x = (H[0] * (u + 0.5) + H[1] * (v + 0.5) + H[2]) / den - 0.5;
+        const y = (H[3] * (u + 0.5) + H[4] * (v + 0.5) + H[5]) / den - 0.5;
+        const x0 = Math.floor(x);
+        const y0 = Math.floor(y);
+        const fx = x - x0;
+        const fy = y - y0;
+        const xa = clamp(x0, 0, w - 1);
+        const xb = clamp(x0 + 1, 0, w - 1);
+        const ya = clamp(y0, 0, h - 1);
+        const yb = clamp(y0 + 1, 0, h - 1);
+        const o = ((by0 + v) * w + bx0 + u) * 4;
+        for (let ch = 0; ch < 3; ch++) {
+          const a = rgba[(ya * w + xa) * 4 + ch];
+          const b = rgba[(ya * w + xb) * 4 + ch];
+          const c2 = rgba[(yb * w + xa) * 4 + ch];
+          const d = rgba[(yb * w + xb) * 4 + ch];
+          out[o + ch] = (a * (1 - fx) + b * fx) * (1 - fy) + (c2 * (1 - fx) + d * fx) * fy;
+        }
+        out[o + 3] = 255;
+      }
+    }
+    return out;
+  }
+
+  function rectifyPhotoPage(ctx, cw, ch) {
+    const img = ctx.getImageData(0, 0, cw, ch);
+    const quad = findPaperQuad(img.data, cw, ch);
+    if (!quad) return null;
+    const out = warpQuadToBBox(img.data, cw, ch, quad);
+    if (!out) return null;
+    ctx.putImageData(new ImageData(out, cw, ch), 0, 0);
+    return quad;
+  }
+
+  /* Çizgisiz (sadece dış çerçeveli) tablo: tek dev hücre içinde hizalı satır/sütunlar var mı? */
+  function cellHasAlignedGrid(rgba, cw, ch, rect) {
+    const x0 = Math.max(0, Math.round(rect.x0) + 3);
+    const x1 = Math.min(cw, Math.round(rect.x1) - 3);
+    const y0 = Math.max(0, Math.round(rect.y0) + 3);
+    const y1 = Math.min(ch, Math.round(rect.y1) - 3);
+    const w = x1 - x0;
+    const h = y1 - y0;
+    if (w < 120 || h < 90) return false;
+
+    const dark = (x, y) => {
+      const p = (y * cw + x) * 4;
+      return (rgba[p] * 299 + rgba[p + 1] * 587 + rgba[p + 2] * 114) / 1000 < 150;
+    };
+
+    // Yatay izdüşüm: yazı satırı bantları (uzun çizgiler yazı sayılmaz)
+    const bands = [];
+    let cur = null;
+    for (let y = y0; y < y1; y++) {
+      let n = 0;
+      for (let x = x0; x < x1; x++) if (dark(x, y)) n++;
+      const isInk = n >= Math.max(2, w * 0.004) && n < w * 0.6;
+      if (isInk) {
+        if (!cur) cur = { a: y, b: y };
+        else cur.b = y;
+      } else if (cur) {
+        bands.push(cur);
+        cur = null;
+      }
+    }
+    if (cur) bands.push(cur);
+    const textBands = bands.filter((b) => b.b - b.a + 1 >= 3);
+    if (textBands.length < 5) return false;
+
+    // Dikey izdüşüm: tüm satırlar boyunca boş kalan sütun aralıkları = hizalı sütunlar
+    const medBandH = median(textBands.map((b) => b.b - b.a + 1)) || 8;
+    const minGap = Math.max(6, Math.round(medBandH * 0.6));
+    let gaps = 0;
+    let run = 0;
+    let seenInk = false;
+    for (let x = x0; x < x1; x++) {
+      let ink = false;
+      for (const b of textBands) {
+        for (let y = b.a; y <= b.b; y++) {
+          if (dark(x, y)) {
+            ink = true;
+            break;
+          }
+        }
+        if (ink) break;
+      }
+      if (ink) {
+        if (seenInk && run >= minGap) gaps++;
+        seenInk = true;
+        run = 0;
+      } else run++;
+    }
+    return gaps >= 3;
+  }
+
   /* ---------- Fotoğraf Eğikliğini (-6° ile +6° arası) Otomatik Tespit Et ve Düzelt ---------- */
   function deskewCanvas(srcCanvas) {
     const sw = srcCanvas.width;
@@ -335,7 +637,7 @@
 
     // 2. Geçiş: Gölge ve filigranı beyaza çek, gerçek metni net bırak
     for (let i = 0, p = 0; i < n; i++, p += 4) {
-      if (sat[i] > 50 && lum[i] > 45) {
+      if (sat[i] > 50 && lum[i] > 120) {
         d[p] = d[p + 1] = d[p + 2] = 255;
         d[p + 3] = 255;
         continue;
@@ -709,7 +1011,7 @@
         const hRatio = (y1 - y0) / ch;
 
         if (conf < 32) continue;
-        if (hRatio > 0.06) continue;
+        if (hRatio > 0.1) continue;
         if (
           t.length === 1 &&
           conf < 50 &&
@@ -734,7 +1036,7 @@
 
   function normalizeDocumentLines(rawLines) {
     const allWords = [];
-    for (const ln of rawLines || []) {
+    (rawLines || []).forEach((ln, li) => {
       for (const w of ln.words || []) {
         const h = w.y1 - w.y0;
         const ww = w.x1 - w.x0;
@@ -743,52 +1045,73 @@
         if (w.c < 38) continue;
         if (
           w.t.length <= 2 &&
-          w.c < 68 &&
+          w.c < 50 &&
           !/^([a-e]\)|[0-9]{1,2}\.?|ve|de|da|bu|şu|o)$/i.test(w.t)
         ) {
           continue;
         }
         if (/^[|¦_~`^•·]+$/.test(w.t)) continue;
 
-        allWords.push({ ...w, t: fixCommonTurkishWord(w.t), h });
+        allWords.push({ ...w, t: fixCommonTurkishWord(w.t), h, li });
       }
-    }
+    });
     if (allWords.length < 4) return rawLines;
 
     const medH = median(allWords.map((w) => w.h)) || 12;
 
     // Anormal büyük (filigran/logo) veya aşırı küçük blokları ele
     const filtered = allWords.filter(
-      (w) => w.h <= medH * 2.1 && w.h >= medH * 0.45,
+      (w) => w.h <= medH * 2.8 && w.h >= medH * 0.4,
     );
     if (!filtered.length) return rawLines;
 
-    // Dikey merkeze göre satır gruplama (hafif kıvrım/perspektif toleransı: 0.75 * medH)
-    filtered.sort((a, b) => a.y0 + a.y1 - (b.y0 + b.y1) || a.x0 - b.x0);
-    const grouped = [];
+    // Tesseract'ın kendi satır bölümlemesi (eğimli satırları da doğru izler) temel alınır
+    const byLine = new Map();
     for (const w of filtered) {
-      const cy = (w.y0 + w.y1) / 2;
-      let hit = null,
-        bestDist = Infinity;
-      for (const g of grouped) {
-        const dist = Math.abs(cy - g.cy);
-        if (dist <= medH * 0.75 && dist < bestDist) {
-          bestDist = dist;
-          hit = g;
+      if (!byLine.has(w.li)) byLine.set(w.li, []);
+      byLine.get(w.li).push(w);
+    }
+    const mkGroup = (ws) => ({
+      words: ws,
+      cy: ws.reduce((s, w) => s + (w.y0 + w.y1) / 2, 0) / ws.length,
+      h: median(ws.map((w) => w.h)),
+      x0: Math.min(...ws.map((w) => w.x0)),
+      x1: Math.max(...ws.map((w) => w.x1)),
+    });
+    const groups = [...byLine.values()].map(mkGroup).sort((a, b) => a.cy - b.cy);
+
+    // Aynı satırın iki parçaya bölündüğü (yatayda çakışmayan, dikeyde örtüşen) grupları birleştir
+    const merged = [];
+    for (const g of groups) {
+      let target = null;
+      for (let i = merged.length - 1; i >= 0 && i >= merged.length - 6; i--) {
+        const m = merged[i];
+        if (g.cy - m.cy > medH * 2) break;
+        if (Math.abs(m.cy - g.cy) > 0.5 * Math.max(m.h, g.h)) continue;
+        const overlapX = Math.min(g.x1, m.x1) - Math.max(g.x0, m.x0);
+        const minW = Math.min(g.x1 - g.x0, m.x1 - m.x0);
+        const sepX = overlapX <= Math.max(medH * 0.5, minW * 0.1);
+        if (sepX) {
+          target = m;
+          break;
         }
       }
-      if (hit) {
-        hit.words.push(w);
-        hit.cy = (hit.cy * (hit.words.length - 1) + cy) / hit.words.length;
+      if (target) {
+        const n1 = target.words.length;
+        const n2 = g.words.length;
+        target.cy = (target.cy * n1 + g.cy * n2) / (n1 + n2);
+        target.words.push(...g.words);
+        target.h = median(target.words.map((w) => w.h));
+        target.x0 = Math.min(target.x0, g.x0);
+        target.x1 = Math.max(target.x1, g.x1);
       } else {
-        grouped.push({ cy, words: [w] });
+        merged.push(g);
       }
     }
-
-    grouped.sort((a, b) => a.cy - b.cy);
+    merged.sort((a, b) => a.cy - b.cy);
 
     const cleanLines = [];
-    for (const g of grouped) {
+    for (const g of merged) {
       g.words.sort((a, b) => a.x0 - b.x0);
 
       // Tek kelimelik, çok kısa ve düşük güvenli satırları (filigran parçası) at
@@ -802,21 +1125,11 @@
       }
 
       // Satır içi tüm kelimelerin dikey hizasını ve yüksekliğini tek tip yap
-      const lineH = clamp(
-        median(g.words.map((w) => w.h)),
-        medH * 0.85,
-        medH * 1.25,
-      );
+      const lineH = clamp(g.h, medH * 0.85, medH * 1.6);
       const y0 = g.cy - lineH / 2;
       const y1 = g.cy + lineH / 2;
 
-      const alignedWords = g.words.map((w) => ({
-        ...w,
-        y0,
-        y1,
-      }));
-
-      cleanLines.push({ words: alignedWords });
+      cleanLines.push({ words: g.words.map((w) => ({ ...w, y0, y1 })) });
     }
 
     return cleanLines;
@@ -959,8 +1272,25 @@
     const baseW = rot % 180 ? pg.h : pg.w;
     const k = cw / baseW;
 
+    // 0) Fotoğraftaki kâğıdı bul ve perspektif / yamukluğu düzelt (kapatmak için opts.rectifyPhoto=false)
+    if (!opts || opts.rectifyPhoto !== false) {
+      try {
+        const q = rectifyPhotoPage(ctx, cw, ch);
+        if (q) onStep("Fotoğraftaki sayfa düzleştirildi");
+      } catch (_) {}
+    }
+
     // 1) Koyu ekran görüntüsü / masa çerçevesini temizle
     stripDarkUiFrame(ctx, cw, ch);
+
+    // 1b) Eğik çekilmiş fotoğraflarda tablo çizgileri bulunabilsin diye önce düzleştir
+    try {
+      const leveledPage = deskewCanvas(c);
+      if (leveledPage !== c) {
+        ctx.drawImage(leveledPage, 0, 0);
+        leveledPage.width = leveledPage.height = 0;
+      }
+    } catch (_) {}
 
     // 2) Tablo çizgilerini hem normal hem silik-kenar maskesiyle tara
     onStep("Görselde tablo ve metin alanları ayrıştırılıyor");
@@ -995,7 +1325,32 @@
       scoreTables(tablesEdge) >= scoreTables(tablesNormal)
         ? tablesEdge
         : tablesNormal;
-    const tables = filterNestedTables(picked);
+    let tables = filterNestedTables(picked);
+
+    // Dev hücrenin içinde hizalı satır/sütun varsa (dış çerçeveli çizgisiz tablo), hücre OCR'ı
+    // yerine sayfa düzeyinde OCR + çizgisiz tablo algılama kullanılır.
+    let linelessGrid = false;
+    if (tables.length && !(opts && opts.keepGiantCells)) {
+      const kept = [];
+      for (const t of tables) {
+        let pseudo = false;
+        for (const cell of t.cells) {
+          const rect = {
+            x0: t.xs[cell.c],
+            x1: t.xs[cell.c + cell.cs],
+            y0: t.ys[cell.r],
+            y1: t.ys[cell.r + cell.rs],
+          };
+          if (cellHasAlignedGrid(img.data, cw, ch, rect)) {
+            pseudo = true;
+            break;
+          }
+        }
+        if (pseudo) linelessGrid = true;
+        else kept.push(t);
+      }
+      tables = kept;
+    }
 
     const worker = await getOcrWorker();
     const lines = [];
@@ -1149,7 +1504,9 @@
     // Tablosuz düz belgelerde çizgisiz tablo algılamasını ve satır içi sütun bölmeyi kapat
     const analyzeOpts = tables.length
       ? opts
-      : { ...opts, borderless: false, singleColumn: true };
+      : linelessGrid
+        ? { ...opts, borderless: true, singleColumn: false }
+        : { ...opts, borderless: false, singleColumn: true };
 
     const model = pe.analyzePage({
       cw,
@@ -1163,7 +1520,7 @@
       fillAt,
       mode: "image-ocr-pro",
     });
-    refineModelTables(model);
+    if (opts && opts.fixNumbers) refineModelTables(model);
     model.n = pg.n;
     c.width = c.height = 0;
     return model;
@@ -1174,6 +1531,9 @@
     prepareCleanDocumentCanvas,
     normalizeDocumentLines,
     filterNestedTables,
+    findPaperQuad,
+    warpQuadToBBox,
+    cellHasAlignedGrid,
   };
 
   root.ImageOcrPro = api;
