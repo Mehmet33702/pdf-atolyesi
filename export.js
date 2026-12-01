@@ -69,10 +69,10 @@
     const isSerif = /times|serif|cambria|georgia|garamond|palatino|book|century/.test(hint) && !/sans/.test(hint);
 
     const candidates = isMono
-      ? ['Consolas', 'Courier New', 'DejaVu Sans Mono', 'Liberation Mono']
+      ? ['Consolas', 'Courier New', 'Liberation Mono']
       : isSerif
-        ? ['Times New Roman', 'Cambria', 'Georgia', 'DejaVu Serif', 'Liberation Serif']
-        : ['Calibri', 'Arial', 'Segoe UI', 'Tahoma', 'Verdana', 'DejaVu Sans', 'Liberation Sans'];
+        ? ['Times New Roman', 'Cambria', 'Georgia', 'Liberation Serif']
+        : ['Calibri', 'Arial', 'Segoe UI', 'Tahoma', 'Verdana', 'Liberation Sans'];
 
     const installed = (typeof SysFonts !== 'undefined' && SysFonts && Array.isArray(SysFonts.families))
       ? SysFonts.families : [];

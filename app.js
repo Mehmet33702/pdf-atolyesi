@@ -17,7 +17,9 @@ const S = {
   closeEditor: null,
   activeOcrPg: null,
   drafts: new Map(),
-  isImageDoc: false
+  isImageDoc: false,
+  ver: 0,
+  savedVer: 0
 };
 
 let io = null;
@@ -47,42 +49,59 @@ function calcFitZoom() {
   return Math.min(isMobile() ? 1.4 : 1.3, Math.max(0.35, +(avail / pw).toFixed(2)));
 }
 
-/* ---------- Vektör PDF Metni İçin Unicode Font Yönetimi ---------- */
-const PDF_FONT_BASE = 'https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/';
-const PDF_FONT_FILES = {
-  sans:  { r: 'DejaVuSans.ttf',     b: 'DejaVuSans-Bold.ttf',     i: 'DejaVuSans-Oblique.ttf',     bi: 'DejaVuSans-BoldOblique.ttf' },
-  serif: { r: 'DejaVuSerif.ttf',    b: 'DejaVuSerif-Bold.ttf',    i: 'DejaVuSerif-Italic.ttf',     bi: 'DejaVuSerif-BoldItalic.ttf' },
-  mono:  { r: 'DejaVuSansMono.ttf', b: 'DejaVuSansMono-Bold.ttf', i: 'DejaVuSansMono-Oblique.ttf', bi: 'DejaVuSansMono-BoldOblique.ttf' }
+/* ---------- Vektör PDF Metni İçin Font Yönetimi ----------
+   Uygulamayla hiçbir font dosyası dağıtılmaz (lisans sorunu yok). Sıra:
+   1) Uygulamanın yanındaki fonts/ klasöründeki font (.ttf/.otf)      -> gömülür
+   2) PDF standart fontları (Helvetica / Times / Courier)              -> gömme gerektirmez
+   Standart fontlar Türkçe harfleri (ş, ğ, ı, İ...) içermez; bu durumda metin görsel olarak eklenir. */
+const STD_PDF_FONTS = {
+  sans:  { r: 'Helvetica',  b: 'HelveticaBold',  i: 'HelveticaOblique', bi: 'HelveticaBoldOblique' },
+  serif: { r: 'TimesRoman', b: 'TimesRomanBold', i: 'TimesRomanItalic', bi: 'TimesRomanBoldItalic' },
+  mono:  { r: 'Courier',    b: 'CourierBold',    i: 'CourierOblique',   bi: 'CourierBoldOblique' }
 };
-const pdfFontByteCache = new Map();
 
-function pickPdfFontKey(s) {
-  const css = String(s.font || '').toLowerCase();
-  const generic = (css.split(',').pop() || '').replace(/["']/g, '').trim();
-  const fam = generic === 'monospace' ? 'mono' : generic === 'serif' ? 'serif' : 'sans';
-  const style = (s.bold && s.italic) ? 'bi' : s.bold ? 'b' : s.italic ? 'i' : 'r';
-  return `${fam}:${style}`;
+const fontSlot = s => (s.bold && s.italic) ? 'bi' : s.bold ? 'b' : s.italic ? 'i' : 'r';
+
+function genericPdfFamily(cssFont) {
+  const generic = (String(cssFont || '').toLowerCase().split(',').pop() || '').replace(/["']/g, '').trim();
+  return generic === 'monospace' ? 'mono' : generic === 'serif' ? 'serif' : 'sans';
 }
 
-async function getFallbackPdfFont(pdfDoc, embeddedMap, key) {
-  if (embeddedMap.has(key)) return embeddedMap.get(key);
-  const [fam, style] = key.split(':');
-  const file = PDF_FONT_FILES[fam][style];
-
-  let bytes = pdfFontByteCache.get(file);
-  if (!bytes) {
-    const res = await fetch(PDF_FONT_BASE + file);
-    if (!res.ok) throw new Error('Font indirilemedi: ' + file);
-    bytes = new Uint8Array(await res.arrayBuffer());
-    pdfFontByteCache.set(file, bytes);
-  }
-  const font = await pdfDoc.embedFont(bytes, { subset: true });
-  embeddedMap.set(key, font);
-  return font;
+function fontCovers(font, text) {
+  const set = new Set(font.getCharacterSet());
+  return [...String(text || '')].every(ch => /\s/.test(ch) || set.has(ch.codePointAt(0)));
 }
 
 async function getEmbeddedPdfFont(pdfDoc, embeddedMap, s) {
-  return getFallbackPdfFont(pdfDoc, embeddedMap, pickPdfFontKey(s));
+  const slot = fontSlot(s);
+
+  // 1) Kullanıcı fontu (dosyadan eklenen veya fonts/ klasöründen yüklenen)
+  const family = String(s.font || '').split(',')[0].replace(/["']/g, '').trim();
+  if (typeof ensureFolderFont === 'function') await ensureFolderFont(family);
+  const cf = (typeof findCustomFont === 'function') ? findCustomFont(family) : null;
+  if (cf && typeof fontkit !== 'undefined') {
+    const used = cf[slot] ? slot : (cf.r ? 'r' : ['b', 'i', 'bi'].find(k => cf[k]));
+    if (used) {
+      const key = `custom:${cf.family}:${used}`;
+      let f = embeddedMap.get(key);
+      if (!f) {
+        try { f = await pdfDoc.embedFont(cf[used], { subset: true }); embeddedMap.set(key, f); }
+        catch (e) { console.warn('Özel font gömülemedi, standart font denenecek:', e); }
+      }
+      if (f && fontCovers(f, s.s)) return f;
+    }
+  }
+
+  // 2) PDF standart fontu
+  const fam = genericPdfFamily(s.font);
+  const stdKey = `std:${fam}:${slot}`;
+  let f = embeddedMap.get(stdKey);
+  if (!f) {
+    f = await pdfDoc.embedFont(PDFLib.StandardFonts[STD_PDF_FONTS[fam][slot]]);
+    embeddedMap.set(stdKey, f);
+  }
+  if (!fontCovers(f, s.s)) throw new Error('Standart PDF fontu bu karakterleri içermiyor');
+  return f;
 }
 
 /* ---------- Ekranda Ağırlıklı Olan Aktif Sayfayı Yönetme ---------- */
@@ -171,6 +190,8 @@ async function load(bytes, name, fileHandle = null, isImageDoc = false) {
     $('#saveAs').disabled = false;
     $('#print').disabled = false;
     $('#btnEdit').disabled = false;
+    S.ver = 0;
+    S.savedVer = 0;
     build();
   } catch (e) {
     toast('Bu PDF açılamadı. Parola korumalı ya da bozuk olabilir.', true);
@@ -178,7 +199,9 @@ async function load(bytes, name, fileHandle = null, isImageDoc = false) {
 }
 
 function build() {
-  if (S.closeEditor) S.closeEditor(true);
+  // Yakınlaştırma / döndürme gibi işlemler bekleyen taslakları silmemeli: sadece aktif editörü park et
+  if (typeof parkActiveEditor === 'function') parkActiveEditor();
+  else if (S.closeEditor) S.closeEditor(true);
   S.activeOcrPg = null;
   const box = $('#pages');
   box.innerHTML = '';
@@ -228,6 +251,8 @@ function build() {
 
   setTool(S.tool, true);
   upd();
+  buildThumbnails();
+  updatePageNav(1);
 }
 
 async function draw(pg, sheet) {
@@ -591,12 +616,13 @@ function addText(ov, pg, e, x, y, c) {
 }
 
 /* ---------- Geçmiş, Sayfa İşlemleri ve Araç Çubuğu ---------- */
-function push(f, full) { S.hist.push({ f, full }); upd(); }
-function upd() { $('#undo').disabled = !S.hist.length; }
+function push(f, full) { S.hist.push({ f, full }); S.ver++; upd(); }
+function upd() { $('#undo').disabled = !S.hist.length; updateDirtyUI(); }
 function undo() {
   const h = S.hist.pop();
   if (!h) return;
   h.f();
+  S.ver++;
   h.full ? build() : paintAll();
   upd();
 }
@@ -843,7 +869,7 @@ async function buildPdfBytes() {
     const fallbackRaster = [];
     for (const s of pg.shapes) {
       if (s.t === 'white' || s.t === 'patch') continue;
-      if (s.t === 'text' && canVectorText) {
+      if (s.t === 'text') {
         try {
           const fontSize = s.size * mb.width;
           const lh = fontSize * (s.lh || 1.25);
@@ -894,8 +920,11 @@ async function buildPdfBytes() {
     }
 
     if (fallbackRaster.length) {
-      const k = 2, c = document.createElement('canvas');
-      c.width = pg.w * k; c.height = pg.h * k;
+      // Metin içeriyorsa daha yüksek çözünürlük kullan (Türkçe harfli metinler görsel olarak eklenir)
+      const hasText = fallbackRaster.some(x => x.t === 'text');
+      const k = hasText ? Math.max(2, Math.min(4, Math.floor(5000 / Math.max(pg.w, pg.h)))) : 2;
+      const c = document.createElement('canvas');
+      c.width = Math.round(pg.w * k); c.height = Math.round(pg.h * k);
       shapes(c.getContext('2d'), fallbackRaster, c.width, c.height);
       const blob = await new Promise(r => c.toBlob(r, 'image/png'));
       c.width = 0; c.height = 0;
@@ -949,6 +978,8 @@ async function save(asNew) {
       triggerDownload(data, fname);
       toast(asNew ? 'Yeni dosya indirildi.' : 'Kaydedildi.');
     }
+    S.savedVer = S.ver;
+    updateDirtyUI();
   } catch (e) {
     if (e && e.name !== 'AbortError') {
       toast('Kaydedilemedi: ' + (e.message || 'bilinmeyen hata'), true);
@@ -956,6 +987,66 @@ async function save(asNew) {
   }
   btn.disabled = false;
 }
+
+/* ---------- Kaydedilmemiş Değişiklik Takibi ve Çıkışta "Kaydedilsin mi?" ---------- */
+const isDirty = () => !!S.doc && (S.ver !== S.savedVer || S.drafts.size > 0);
+
+function updateDirtyUI() {
+  const dirty = isDirty();
+  const sv = $('#save');
+  if (sv) {
+    sv.classList.toggle('dirty', dirty);
+    sv.title = dirty ? 'Kaydedilmemiş değişiklikler var' : '';
+  }
+  document.title = (dirty ? '\u2022 ' : '') + 'PDF Atölyesi';
+}
+
+function askSaveBeforeLeave() {
+  return new Promise(resolve => {
+    const back = document.createElement('div');
+    back.className = 'modal-back';
+    back.innerHTML =
+      '<div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="sgTitle">' +
+      '<h2 id="sgTitle">Kaydedilsin mi?</h2><p class="mute" id="sgText"></p>' +
+      '<div class="acts">' +
+      '<button type="button" class="sec" data-r="cancel">İptal</button>' +
+      '<button type="button" class="sec" data-r="discard">Kaydetme</button>' +
+      '<button type="button" class="pri" data-r="save">Kaydet</button>' +
+      '</div></div>';
+    back.querySelector('#sgText').textContent =
+      `"${S.name}" dosyasında kaydedilmemiş değişiklikler var. Devam etmeden önce kaydedilsin mi?`;
+    const done = r => {
+      document.removeEventListener('keydown', onKey, true);
+      back.remove();
+      resolve(r);
+    };
+    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); done('cancel'); } };
+    back.addEventListener('click', e => {
+      const b = e.target.closest('[data-r]');
+      if (b) done(b.dataset.r);
+      else if (e.target === back) done('cancel');
+    });
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(back);
+    back.querySelector('[data-r="save"]').focus();
+  });
+}
+
+// true: devam edilebilir, false: kullanıcı vazgeçti veya kaydedilemedi
+async function guardUnsaved() {
+  if (!isDirty()) return true;
+  const r = await askSaveBeforeLeave();
+  if (r === 'cancel') return false;
+  if (r === 'save') {
+    await save(false);
+    if (isDirty()) return false;
+  }
+  return true;
+}
+
+addEventListener('beforeunload', e => {
+  if (isDirty()) { e.preventDefault(); e.returnValue = ''; }
+});
 
 $('#save').onclick = () => save(false);
 $('#saveAs').onclick = () => save(true);
@@ -1099,12 +1190,16 @@ async function handleIncomingImages(files) {
       );
     }
 
+    if (!append && S.doc && !(await guardUnsaved())) return;
+
     toast(files.length > 1 ? `${files.length} görsel hazırlanıyor...` : 'Görsel hazırlanıyor...');
     if (append) {
       if (S.closeEditor) S.closeEditor(false);
       const currentBytes = await buildPdfBytes();
       const merged = await imagesToPdfBytes(files, currentBytes);
       await load(merged, S.name, null, S.isImageDoc);
+      S.savedVer = -1; // eklenen sayfalar henüz diske yazılmadı
+      updateDirtyUI();
       toast(`${files.length} görsel sayfa olarak eklendi.`);
     } else {
       const bytes = await imagesToPdfBytes(files, null);
@@ -1127,6 +1222,7 @@ const isPdfFile = f =>
 async function openFile(f, fileHandle = null) {
   if (!f) return;
   if (isPdfFile(f)) {
+    if (!(await guardUnsaved())) return;
     return load(new Uint8Array(await f.arrayBuffer()), f.name, fileHandle);
   }
   if (isImageFile(f)) {
@@ -1234,6 +1330,320 @@ async function syncVersionFromSw() {
       if (mCache && mCache[1]) { el.textContent = mCache[1]; return; }
     }
   } catch (_) {}
-  if (!el.textContent.trim()) el.textContent = 'v2.9.11';
+  if (!el.textContent.trim()) el.textContent = 'v2.9.14';
 }
 syncVersionFromSw();
+
+
+/* ---------- Koyu / Açık Tema Yönetimi ---------- */
+(function initThemeToggle() {
+  const KEY = 'pdf_atolyesi_theme';
+  const root = document.documentElement;
+  const btn = document.getElementById('themeToggle');
+  const meta = document.querySelector('meta[name="theme-color"]');
+
+  const getSystemTheme = () =>
+    window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+
+  const applyTheme = (theme, persist = false) => {
+    root.setAttribute('data-theme', theme);
+    if (persist) {
+      try { localStorage.setItem(KEY, theme); } catch (_) {}
+    }
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#171c27' : '#2a5bd7');
+    if (btn) {
+      const isDark = theme === 'dark';
+      btn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+      btn.title = isDark ? 'Açık temaya geç' : 'Koyu temaya geç';
+      const lbl = btn.querySelector('.theme-lbl');
+      if (lbl) lbl.textContent = isDark ? 'Açık Tema' : 'Koyu Tema';
+    }
+  };
+
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch (_) {}
+  applyTheme(saved === 'dark' || saved === 'light' ? saved : getSystemTheme(), false);
+
+  if (btn) {
+    btn.addEventListener('click', () => {
+      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      applyTheme(next, true);
+    });
+  }
+
+  if (window.matchMedia) {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
+      let hasSaved = false;
+      try { hasSaved = !!localStorage.getItem(KEY); } catch (_) {}
+      if (!hasSaved) applyTheme(e.matches ? 'dark' : 'light', false);
+    });
+  }
+})();
+
+/* ---------- Menü Aç/Kapa (Mobil) ---------- */
+(function bindMenuToggle() {
+  const t = document.getElementById('menuToggle');
+  const acts = document.querySelector('.top-actions');
+  if (!t || !acts) return;
+
+  const closeMenu = () => {
+    acts.classList.remove('open');
+    t.setAttribute('aria-expanded', 'false');
+  };
+
+  t.addEventListener('click', e => {
+    e.stopPropagation();
+    const open = acts.classList.toggle('open');
+    t.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+
+  acts.addEventListener('click', e => {
+    if (e.target.closest('button')) closeMenu();
+  });
+
+  document.addEventListener('click', e => {
+    if (!acts.classList.contains('open')) return;
+    if (acts.contains(e.target) || t.contains(e.target)) return;
+    closeMenu();
+  });
+})();
+
+/* ---------- Dosya Açma (Picker + Fallback) ve Klavye Kısayolları ---------- */
+(function bindFileAndShortcuts() {
+  const triggerOpen = () => {
+    const btn = document.getElementById('file');
+    if (btn) btn.click();
+  };
+
+  const emptyOpen = document.getElementById('emptyOpen');
+  if (emptyOpen) emptyOpen.addEventListener('click', triggerOpen);
+
+  const fileBtn = document.getElementById('file');
+  if (fileBtn) {
+    fileBtn.addEventListener('click', () => {
+      if (window.showOpenFilePicker) return;
+      const inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = '.pdf,image/png,image/jpeg,image/webp';
+      inp.multiple = true;
+      inp.onchange = () => {
+        if (typeof openFiles === 'function' && inp.files.length) openFiles(inp.files, null);
+      };
+      inp.click();
+    });
+  }
+
+  window.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const k = e.key.toLowerCase();
+    if (k === 'o') {
+      e.preventDefault();
+      triggerOpen();
+    } else if (k === 's' && S.doc) {
+      e.preventDefault();
+      save(false);
+    }
+  });
+})();
+
+/* ---------- Üst Çubuk Renk Önizlemeleri ---------- */
+function syncColorSwatches() {
+  const c = document.getElementById('color');
+  const cs = document.getElementById('colorSwatch');
+  if (c && cs) cs.style.background = c.value;
+
+  const bg = document.getElementById('bgColor');
+  const bgs = document.getElementById('bgColorSwatch');
+  if (bg && bgs) bgs.style.background = bg.value;
+}
+
+(function bindColorSwatches() {
+  ['color', 'bgColor'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('input', syncColorSwatches);
+  });
+  syncColorSwatches();
+})();
+
+/* ---------- Sol Küçük Sayfa Önizlemeleri ve Sayfa Gezgini ---------- */
+let thumbIo = null;
+let scrollNavTimer = null;
+
+function setThumbPanelOpen(open) {
+  const panel = document.getElementById('thumbPanel');
+  const btn = document.getElementById('thumbToggleBtn');
+  const edge = document.getElementById('thumbCollapse');
+  const back = document.getElementById('thumbBackdrop');
+  if (!panel) return;
+
+  const hasDoc = !!S.doc && S.pgs.length > 0;
+  const show = hasDoc && !!open;
+
+  panel.hidden = !hasDoc;
+  panel.classList.toggle('collapsed', !show);
+  document.body.classList.toggle('thumbs-open', show && !isMobile());
+  if (btn) {
+    btn.disabled = !hasDoc;
+    btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+  }
+  if (edge) {
+    edge.textContent = show ? '◀' : '▶';
+    edge.setAttribute('aria-label', show ? 'Önizleme panelini gizle' : 'Önizleme panelini göster');
+  }
+  if (back) back.hidden = !(show && isMobile());
+}
+
+function buildThumbnails() {
+  const list = document.getElementById('thumbList');
+  if (!list) return;
+  list.innerHTML = '';
+  if (thumbIo) thumbIo.disconnect();
+
+  if (!S.doc || !S.pgs.length) {
+    setThumbPanelOpen(false);
+    return;
+  }
+
+  // Masaüstünde belge açılınca varsayılan açık, mobilde kapalı kalsın
+  const panel = document.getElementById('thumbPanel');
+  const wasHidden = panel && panel.hidden;
+  if (wasHidden) setThumbPanelOpen(!isMobile());
+  else setThumbPanelOpen(!panel.classList.contains('collapsed'));
+
+  thumbIo = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      thumbIo.unobserve(entry.target);
+      renderThumbItem(entry.target._pg, entry.target.querySelector('canvas'));
+    });
+  }, { root: list, rootMargin: '240px' });
+
+  S.pgs.forEach((pg, idx) => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'thumb-item';
+    item.dataset.idx = String(idx + 1);
+    item._pg = pg;
+
+    const R = rotOf(pg);
+    const pw = R % 180 ? pg.h : pg.w;
+    const ph = R % 180 ? pg.w : pg.h;
+    const w = 104;
+    const h = Math.max(56, Math.round((ph / pw) * w));
+
+    const box = document.createElement('div');
+    box.className = 'thumb-box';
+    box.style.width = w + 'px';
+    box.style.height = h + 'px';
+
+    const cv = document.createElement('canvas');
+    cv.width = w * 2;
+    cv.height = h * 2;
+    box.appendChild(cv);
+
+    const num = document.createElement('span');
+    num.className = 'thumb-num';
+    num.textContent = String(idx + 1);
+
+    item.append(box, num);
+    item.addEventListener('click', () => {
+      goToPage(idx + 1);
+      if (isMobile()) setThumbPanelOpen(false);
+    });
+
+    list.appendChild(item);
+    thumbIo.observe(item);
+  });
+}
+
+async function renderThumbItem(pg, canvas) {
+  if (!S.doc || !canvas || !pg) return;
+  try {
+    const page = await S.doc.getPage(pg.n);
+    const R = rotOf(pg);
+    const vp1 = page.getViewport({ scale: 1, rotation: R });
+    const scale = Math.min(canvas.width / vp1.width, canvas.height / vp1.height);
+    const vp = page.getViewport({ scale, rotation: R });
+    canvas.width = Math.round(vp.width);
+    canvas.height = Math.round(vp.height);
+    await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+  } catch (_) {}
+}
+
+function updatePageNav(activeIndex) {
+  const inp = document.getElementById('pageNum');
+  const tot = document.getElementById('pageTotal');
+  const total = S.pgs.length;
+
+  if (tot) tot.textContent = String(total);
+  if (inp) {
+    inp.disabled = total === 0;
+    inp.max = String(Math.max(1, total));
+    if (document.activeElement !== inp) {
+      inp.value = total ? String(Math.max(1, Math.min(total, activeIndex || 1))) : '';
+    }
+  }
+
+  document.querySelectorAll('#thumbList .thumb-item').forEach(el => {
+    const isAct = Number(el.dataset.idx) === activeIndex;
+    el.classList.toggle('active', isAct);
+    if (isAct && !el.closest('#thumbPanel.collapsed')) {
+      el.scrollIntoView({ block: 'nearest' });
+    }
+  });
+}
+
+function goToPage(num) {
+  const total = S.pgs.length;
+  if (!total) return;
+  const target = Math.max(1, Math.min(total, Math.floor(Number(num) || 1)));
+  const sheets = document.querySelectorAll('#pages .sheet');
+  const sh = sheets[target - 1];
+  if (!sh) return;
+
+  const topbar = document.querySelector('.topbar');
+  const toolbar = document.querySelector('.toolbar');
+  const offset = (topbar ? topbar.offsetHeight : 0) + (toolbar ? toolbar.offsetHeight : 0) + 46;
+  const y = sh.getBoundingClientRect().top + window.scrollY - offset;
+
+  window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+  updatePageNav(target);
+}
+
+function syncActivePageOnScroll() {
+  if (!S.pgs.length) return;
+  const best = getMostVisiblePage();
+  if (!best) return;
+  const idx = S.pgs.indexOf(best) + 1;
+  if (idx > 0) updatePageNav(idx);
+}
+
+(function bindPageNavAndThumbs() {
+  const inp = document.getElementById('pageNum');
+  if (inp) {
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        goToPage(inp.value);
+        inp.blur();
+      }
+    });
+    inp.addEventListener('change', () => goToPage(inp.value));
+  }
+
+  const toggle = () => {
+    const panel = document.getElementById('thumbPanel');
+    if (!panel || panel.hidden) return;
+    setThumbPanelOpen(panel.classList.contains('collapsed'));
+  };
+
+  document.getElementById('thumbToggleBtn')?.addEventListener('click', toggle);
+  document.getElementById('thumbCollapse')?.addEventListener('click', toggle);
+  document.getElementById('thumbBackdrop')?.addEventListener('click', () => setThumbPanelOpen(false));
+
+  window.addEventListener('scroll', () => {
+    if (!S.pgs.length) return;
+    clearTimeout(scrollNavTimer);
+    scrollNavTimer = setTimeout(syncActivePageOnScroll, 120);
+  }, { passive: true });
+})();

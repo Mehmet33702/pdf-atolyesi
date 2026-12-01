@@ -26,8 +26,7 @@ const PROBE_FONTS = [
   'Franklin Gothic Medium', 'Gill Sans', 'Gill Sans MT', 'Optima', 'Futura', 'Avenir', 'Baskerville',
   'Didot', 'Hoefler Text', 'Palatino', 'Times', 'Courier', 'Menlo', 'Monaco', 'Comic Sans MS',
   'Rockwell', 'Tw Cen MT', 'Sylfaen', 'Segoe Print', 'Segoe Script', 'Calisto MT', 'Cooper Black',
-  'Bahnschrift', 'Sitka Text', 'Roboto', 'Open Sans', 'Noto Sans', 'Noto Serif', 'DejaVu Sans',
-  'DejaVu Serif', 'DejaVu Sans Mono', 'Ubuntu', 'Cantarell', 'Droid Sans', 'Droid Serif', 'Source Sans Pro',
+  'Bahnschrift', 'Sitka Text', 'Roboto', 'Open Sans', 'Noto Sans', 'Noto Serif', 'Ubuntu', 'Cantarell', 'Droid Sans', 'Droid Serif', 'Source Sans Pro',
   'Lato', 'Montserrat', 'Merriweather', 'PT Sans', 'PT Serif', 'Nunito', 'Poppins', 'Fira Sans',
   'Aptos', 'Aptos Display', 'Aptos Serif', 'Cambria Math', 'Symbol', 'Wingdings',
   'IBM Plex Sans', 'IBM Plex Serif', 'IBM Plex Mono', 'Charter', 'Geneva', 'American Typewriter',
@@ -85,12 +84,190 @@ function probeInstalledFonts(names) {
   }));
 }
 
+/* ---------- Yerel fonts/ Klasörü (Otomatik) ----------
+   Uygulamanın yanındaki fonts/ klasöründeki .ttf/.otf dosyaları kendiliğinden bulunur ve PDF'e gömülür.
+   1) Sunucu klasör listesi veriyorsa (python -m http.server, Apache, nginx autoindex, npx serve ...) hepsi okunur.
+   2) Liste yoksa seçilen yazı tipinin yaygın dosya adları (arial.ttf, times.ttf, Aile-Regular.ttf ...) denenir.
+   3) İsteğe bağlı fonts/fonts.json: [{ "family": "Noto Sans", "files": { "r": "NotoSans-Regular.ttf", "b": "NotoSans-Bold.ttf" } }]
+   Yalnızca http(s) üzerinden çalışır (file:// ile tarayıcı dosya okumayı engeller). .ttc koleksiyonları desteklenmez. */
+const CustomFonts = new Map(); // normFont(aile) -> { family, r, b, i, bi }  (font baytları)
+const findCustomFont = family => CustomFonts.get(normFont(family)) || null;
+
+const FontsDir = { files: new Map(), ready: null }; // normFont(aile) -> { family, slots: { r: 'dosya.ttf', ... } }
+const fontFileCache = new Map();
+const folderFontJobs = new Map();
+
+// Windows font dosya adları: taban -> aile
+const WIN_FONT_BASES = {
+  arial: 'Arial', times: 'Times New Roman', cour: 'Courier New', calibri: 'Calibri', georgia: 'Georgia',
+  verdana: 'Verdana', tahoma: 'Tahoma', segoeui: 'Segoe UI', trebuc: 'Trebuchet MS', consola: 'Consolas',
+  comic: 'Comic Sans MS', impact: 'Impact', corbel: 'Corbel', candara: 'Candara', constan: 'Constantia'
+};
+const WIN_SUFFIX = { '': 'r', b: 'b', bd: 'b', i: 'i', it: 'i', bi: 'bi', z: 'bi' };
+
+function prettyFamily(s) {
+  return String(s).replace(/[-_]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/\s+/g, ' ').trim();
+}
+
+function parseFontFileName(file) {
+  const base = String(file).replace(/\.[^.]+$/, '');
+  const low = base.toLowerCase();
+  for (const [k, fam] of Object.entries(WIN_FONT_BASES)) {
+    for (const [suf, slot] of Object.entries(WIN_SUFFIX)) if (low === k + suf) return { family: fam, slot };
+  }
+  const m = /^(.*?)[-_ ]*(bold[-_ ]?italic|bold[-_ ]?oblique|bolditalic|boldoblique|bold|italic|oblique|regular|normal|book|roman)?$/i.exec(base);
+  const family = prettyFamily((m && m[1]) || base) || base;
+  const st = ((m && m[2]) || '').toLowerCase();
+  const bold = /bold/.test(st), italic = /italic|oblique/.test(st);
+  return { family, slot: bold && italic ? 'bi' : bold ? 'b' : italic ? 'i' : 'r' };
+}
+
+function registerFolderFile(file, family, slot) {
+  const key = normFont(family);
+  if (!key) return;
+  let e = FontsDir.files.get(key);
+  if (!e) { e = { family, slots: {} }; FontsDir.files.set(key, e); }
+  if (!e.slots[slot]) e.slots[slot] = file;
+}
+
+async function loadFontsFolderIndex() {
+  try {
+    const res = await fetch('./fonts/', { cache: 'no-cache' });
+    if (res.ok) {
+      const html = await res.text();
+      for (const m of html.matchAll(/href\s*=\s*["']([^"'#?]+\.(?:ttf|otf))["']/gi)) {
+        let file = m[1];
+        try { file = decodeURIComponent(file); } catch (_) {}
+        file = file.split('/').pop();
+        const d = parseFontFileName(file);
+        registerFolderFile(file, d.family, d.slot);
+      }
+    }
+  } catch (_) {}
+  try {
+    const res = await fetch('./fonts/fonts.json', { cache: 'no-cache' });
+    if (res.ok) {
+      const list = await res.json();
+      for (const it of (Array.isArray(list) ? list : [])) {
+        if (!it || !it.family || !it.files) continue;
+        for (const slot of ['r', 'b', 'i', 'bi']) {
+          const f = it.files[slot];
+          if (f && !/[\\/]|\.\./.test(f)) registerFolderFile(f, it.family, slot);
+        }
+      }
+    }
+  } catch (_) {}
+  const fams = [...FontsDir.files.values()].map(e => e.family);
+  if (fams.length && SysFonts.families.length) setSysFamilies([...SysFonts.families, ...fams]);
+}
+
+function fetchFontFile(file) {
+  if (!fontFileCache.has(file)) {
+    fontFileCache.set(file, (async () => {
+      try {
+        const r = await fetch('./fonts/' + encodeURIComponent(file));
+        if (!r.ok) return null;
+        const bytes = new Uint8Array(await r.arrayBuffer());
+        const magic = String.fromCharCode(...bytes.slice(0, 4));
+        return (magic === '\u0000\u0001\u0000\u0000' || magic === 'OTTO' || magic === 'true') ? bytes : null;
+      } catch (_) { return null; }
+    })());
+  }
+  return fontFileCache.get(file);
+}
+
+function addCustomFontBytes(family, slot, bytes) {
+  const key = normFont(family);
+  let e = CustomFonts.get(key);
+  if (!e) { e = { family }; CustomFonts.set(key, e); }
+  e[slot] = bytes;
+  let loaded = Promise.resolve();
+  try {
+    const face = new FontFace(family, bytes.slice().buffer, {
+      weight: slot[0] === 'b' ? '700' : '400',
+      style: slot.includes('i') ? 'italic' : 'normal'
+    });
+    loaded = face.load().then(f => { document.fonts.add(f); }).catch(() => {});
+  } catch (_) {}
+  if (!SysFonts.families.some(f => normFont(f) === key)) setSysFamilies([...SysFonts.families, family]);
+  return loaded;
+}
+
+// Klasör listesi yoksa yaygın dosya adlarını dener
+async function guessFolderFont(name) {
+  if (FontsDir.files.size) return null; // liste varsa ve aile yoksa gerçekten yok demektir
+  const key = normFont(name);
+  const cands = [];
+  for (const [k, fam] of Object.entries(WIN_FONT_BASES)) {
+    if (normFont(fam) === key) for (const [suf, slot] of Object.entries(WIN_SUFFIX)) cands.push([k + suf + '.ttf', slot]);
+  }
+  const bases = [...new Set([String(name).replace(/\s+/g, ''), String(name).trim()])];
+  const pats = [['', 'r'], ['-Regular', 'r'], ['-Bold', 'b'], ['Bold', 'b'], ['-Italic', 'i'], ['-BoldItalic', 'bi']];
+  for (const b of bases) for (const [p, slot] of pats) for (const ext of ['.ttf', '.otf']) cands.push([b + p + ext, slot]);
+  const hits = await Promise.all(cands.map(async ([file, slot]) => ((await fetchFontFile(file)) ? { file, slot } : null)));
+  const entry = { family: name, slots: {} };
+  for (const h of hits) if (h && !entry.slots[h.slot]) entry.slots[h.slot] = h.file;
+  return Object.keys(entry.slots).length ? entry : null;
+}
+
+async function doEnsureFolderFont(family) {
+  await FontsDir.ready;
+  const reqKey = normFont(family);
+  let changed = false;
+  for (const nm of [family, ...(FONT_ALIASES[reqKey] || [])]) {
+    const k = normFont(nm);
+    const entry = FontsDir.files.get(k) || await guessFolderFont(nm);
+    if (!entry) continue;
+    for (const [slot, file] of Object.entries(entry.slots)) {
+      const have = CustomFonts.get(k);
+      if (have && have[slot]) continue;
+      const bytes = await fetchFontFile(file);
+      if (!bytes) continue;
+      await addCustomFontBytes(entry.family, slot, bytes);
+      changed = true;
+    }
+    const got = CustomFonts.get(normFont(entry.family));
+    if (got) {
+      if (!CustomFonts.has(reqKey)) CustomFonts.set(reqKey, got); // takma ad (örn. Helvetica -> Arial)
+      return changed;
+    }
+  }
+  return changed;
+}
+
+// true: bu çağrıda yeni font yüklendi. Aynı aile için tekrar çağırmak güvenlidir.
+function ensureFolderFont(family) {
+  const key = normFont(family);
+  if (!key) return Promise.resolve(false);
+  if (folderFontJobs.has(key)) return folderFontJobs.get(key).then(() => false);
+  const job = doEnsureFolderFont(family).catch(() => false);
+  folderFontJobs.set(key, job);
+  return job;
+}
+
+function pdfFontHint(css, text) {
+  const fam = primaryFamily(css);
+  const cf = findCustomFont(fam);
+  if (cf && typeof fontkit !== 'undefined') return `PDF'e gömülür: ${cf.family} (fonts klasörü)`;
+  const g = fontGenericOf(fam);
+  const std = g === 'monospace' ? 'Courier' : g === 'serif' ? 'Times' : 'Helvetica';
+  const tr = /[ğĞşŞıİ]/.test(text || '');
+  return `PDF'de standart font (${std}) kullanılır.` + (tr ? ' Türkçe harfler görsel olarak eklenir; vektör metin için fonts klasörüne bu fontu koyun.' : '');
+}
+
+FontsDir.ready = loadFontsFolderIndex();
+
 function initSystemFonts() {
   if (SysFonts.ready) return SysFonts.ready;
-  SysFonts.ready = Promise.resolve().then(() => {
-    setSysFamilies([...probeInstalledFonts(PROBE_FONTS), 'IBM Plex Sans']);
+  SysFonts.ready = (async () => {
+    try { await FontsDir.ready; } catch (_) {}
+    setSysFamilies([
+      ...probeInstalledFonts(PROBE_FONTS), 'IBM Plex Sans',
+      ...[...FontsDir.files.values()].map(e => e.family),
+      ...[...CustomFonts.values()].map(f => f.family)
+    ]);
     return SysFonts;
-  });
+  })();
   return SysFonts.ready;
 }
 
@@ -1032,6 +1209,15 @@ function runsToHtml(runs) {
   }).join('');
 }
 
+function cssColorToHex(v) {
+  if (!v) return null;
+  v = String(v).trim();
+  if (/^#[0-9a-f]{6}$/i.test(v)) return v.toLowerCase();
+  if (/^#[0-9a-f]{3}$/i.test(v)) return '#' + v.slice(1).split('').map(ch => ch + ch).join('').toLowerCase();
+  const m = /^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i.exec(v);
+  return m ? rgbToHex([+m[1], +m[2], +m[3]]) : null;
+}
+
 function domToRuns(rootEl, baseBold, baseItalic, baseColor) {
   const out = [];
   const pushRun = (t, b, i, c) => {
@@ -1057,7 +1243,8 @@ function domToRuns(rootEl, baseBold, baseItalic, baseColor) {
     const fs = node.style && node.style.fontStyle;
     if (fs === 'italic') ni = true;
     else if (fs === 'normal') ni = false;
-    if (node.style && node.style.color) nc = node.style.color;
+    if (node.style && node.style.color) nc = cssColorToHex(node.style.color) || nc;
+    if (tag === 'FONT' && node.getAttribute('color')) nc = cssColorToHex(node.getAttribute('color')) || nc;
     const isBlock = (tag === 'DIV' || tag === 'P') && node !== rootEl;
     if (isBlock && out.length && !out[out.length - 1].t.endsWith('\n')) pushRun('\n', b, i, c);
     for (const ch of node.childNodes) walk(ch, nb, ni, nc);
@@ -1112,7 +1299,12 @@ function initEditPanelOnce() {
   bind('epSz', 'input', el => { activeEditor.state.fontPx = Math.max(6, Number(el.value) || 12); });
   bind('epLh', 'input', el => { activeEditor.state.lh = Math.max(0.9, Math.min(3, Number(el.value) || 1.25)); });
   bind('epFg', 'input', el => { activeEditor.setColor(el.value); });
-  bind('epBg', 'input', el => { activeEditor.state.bg = el.value; activeEditor.state.keepWm = false; $('#bgColor').value = el.value; });
+  bind('epBg', 'input', el => {
+    activeEditor.state.bg = el.value;
+    activeEditor.state.keepWm = false;
+    $('#bgColor').value = el.value;
+    if (typeof syncColorSwatches === 'function') syncColorSwatches();
+  });
   bind('epWm', 'change', el => { activeEditor.state.keepWm = el.checked; });
 
   ['epB', 'epI'].forEach(id => {
@@ -1136,6 +1328,7 @@ function refreshEditPanelUI() {
   const btnApply = document.getElementById('epApplyAll');
   const btnDiscard = document.getElementById('epDiscard');
   if (!body) return;
+  if (typeof updateDirtyUI === 'function') updateDirtyUI();
 
   const totalDrafts = S.drafts ? S.drafts.size : 0;
   if (cntEl) cntEl.textContent = totalDrafts ? `${totalDrafts} blokta değişiklik var` : 'Henüz değişiklik yok';
@@ -1160,15 +1353,22 @@ function refreshEditPanelUI() {
 
   const fontSel = document.getElementById('epFont');
   if (fontSel) fillFontSelect(fontSel, st.font);
+  const fontHint = document.getElementById('epFontHint');
+  if (fontHint) fontHint.textContent = pdfFontHint(st.font, st.text);
+  ensureFolderFont(primaryFamily(st.font)).then(changed => {
+    if (changed && activeEditor) { activeEditor.sync(false); refreshEditPanelUI(); }
+  });
   const sz = document.getElementById('epSz');
   if (sz && document.activeElement !== sz) sz.value = st.fontPx;
   const lh = document.getElementById('epLh');
   if (lh && document.activeElement !== lh) lh.value = Number(st.lh).toFixed(2);
 
+  const fmt = activeEditor.readFormat ? activeEditor.readFormat() : { b: !!st.bold, i: !!st.italic, c: st.color, hasSel: false };
   const fg = document.getElementById('epFg');
-  if (fg) fg.value = st.color;
+  if (fg) fg.value = fmt.c;
   const fgHex = document.getElementById('epFgHex');
-  if (fgHex) fgHex.textContent = st.color;
+  if (fgHex) fgHex.textContent = fmt.c;
+  if (badge) badge.textContent = (isNew ? 'Yeni metin' : 'Seçili metin') + (fmt.hasSel ? ' · seçim' : '');
 
   const bg = document.getElementById('epBg');
   if (bg && !isNew) bg.value = st.bg;
@@ -1178,11 +1378,17 @@ function refreshEditPanelUI() {
   const wm = document.getElementById('epWm');
   if (wm) wm.checked = !!st.keepWm;
 
-  document.getElementById('epB')?.classList.toggle('active', !!st.bold);
-  document.getElementById('epI')?.classList.toggle('active', !!st.italic);
+  document.getElementById('epB')?.classList.toggle('active', fmt.b);
+  document.getElementById('epI')?.classList.toggle('active', fmt.i);
   document.querySelectorAll('#epAlignRow [data-al]').forEach(b => b.classList.toggle('active', b.dataset.al === st.align));
   document.getElementById('epIn')?.classList.toggle('active', (st.indentPt || 0) > 0.5);
 }
+
+let selTick = 0;
+document.addEventListener('selectionchange', () => {
+  if (!activeEditor || selTick) return;
+  selTick = requestAnimationFrame(() => { selTick = 0; if (activeEditor) refreshEditPanelUI(); });
+});
 
 function parkActiveEditor() {
   if (!activeEditor) return;
@@ -1325,6 +1531,7 @@ async function openFloatingOcrEditor(pg, box, R) {
   } else {
     const detectedBg = sampleBgColor(pg, box, R);
     $('#bgColor').value = detectedBg;
+    if (typeof syncColorSwatches === 'function') syncColorSwatches();
     const fallbackColor = isDarkColor(detectedBg) ? '#ffffff' : '#111111';
     const initColor = box.inkHex || fallbackColor;
     const detectedStyle = await detectPdfTextStyle(pg, box);
@@ -1531,9 +1738,6 @@ async function openFloatingOcrEditor(pg, box, R) {
     ta.style.backgroundColor = box.isNewText
       ? 'rgba(255,255,255,0.65)'
       : (state.keepWm ? 'rgba(255,255,255,0.88)' : state.bg);
-    mini.querySelector('#mbB').classList.toggle('active', !!state.bold);
-    mini.querySelector('#mbI').classList.toggle('active', !!state.italic);
-    mini.querySelector('#mbFg').value = state.color;
     if (autoGrow && ta.scrollHeight > rect.height) {
       rect.height = Math.min(sh - rect.top, ta.scrollHeight + 2);
       movedOrResized = true;
@@ -1542,10 +1746,47 @@ async function openFloatingOcrEditor(pg, box, R) {
     saveToDraft(true);
   };
 
-  const toggleStyle = cmd => {
+  let savedRange = null;
+  const onSelChange = () => {
+    const s = window.getSelection();
+    if (s && s.rangeCount && ta.contains(s.anchorNode) && ta.contains(s.focusNode)) {
+      savedRange = s.isCollapsed ? null : s.getRangeAt(0).cloneRange();
+    }
+  };
+  document.addEventListener('selectionchange', onSelChange);
+
+  const hasSelection = () => {
+    const s = window.getSelection();
+    let has = !!(s && s.rangeCount && !s.isCollapsed && ta.contains(s.anchorNode) && ta.contains(s.focusNode));
+    if (!has && savedRange && ta.isConnected && ta.contains(savedRange.commonAncestorContainer)) {
+      s.removeAllRanges();
+      s.addRange(savedRange);
+      has = true;
+    }
+    return has;
+  };
+
+  const readFormat = () => {
     const sel = window.getSelection();
-    const hasSel = sel && !sel.isCollapsed && ta.contains(sel.anchorNode) && ta.contains(sel.focusNode);
+    const hasSel = !!(sel && sel.rangeCount && !sel.isCollapsed && ta.contains(sel.anchorNode) && ta.contains(sel.focusNode));
+    const f = { hasSel, b: !!state.bold, i: !!state.italic, c: state.color };
     if (hasSel) {
+      try {
+        f.b = document.queryCommandState('bold');
+        f.i = document.queryCommandState('italic');
+        f.c = cssColorToHex(document.queryCommandValue('foreColor')) || f.c;
+      } catch (_) {}
+    }
+    mini.querySelector('#mbB').classList.toggle('active', f.b);
+    mini.querySelector('#mbI').classList.toggle('active', f.i);
+    mini.querySelector('#mbFg').value = f.c;
+    return f;
+  };
+
+  const toggleStyle = cmd => {
+    const hasSel = hasSelection();
+    if (hasSel) {
+      document.execCommand('styleWithCSS', false, true);
       document.execCommand(cmd, false, null);
       state.runs = domToRuns(ta, state.bold, state.italic, state.color);
       state.text = state.runs.map(r => r.t).join('');
@@ -1561,13 +1802,13 @@ async function openFloatingOcrEditor(pg, box, R) {
   };
 
   const setColor = hex => {
-    state.color = hex;
-    const sel = window.getSelection();
-    const hasSel = sel && !sel.isCollapsed && ta.contains(sel.anchorNode) && ta.contains(sel.focusNode);
+    const hasSel = hasSelection();
     if (hasSel) {
+      document.execCommand('styleWithCSS', false, true);
       document.execCommand('foreColor', false, hex);
       state.runs = domToRuns(ta, state.bold, state.italic, state.color);
     } else {
+      state.color = hex;
       state.runs = state.runs.map(r => ({ ...r, c: hex }));
       ta.innerHTML = runsToHtml(state.runs);
     }
@@ -1592,6 +1833,7 @@ async function openFloatingOcrEditor(pg, box, R) {
   };
 
   const destroyOnly = () => {
+    document.removeEventListener('selectionchange', onSelChange);
     if (wrap.parentNode) wrap.remove();
     if (mini.parentNode) mini.remove();
     pg.editingHide = null;
@@ -1601,6 +1843,7 @@ async function openFloatingOcrEditor(pg, box, R) {
     isNewText: !!box.isNewText,
     state,
     sync,
+    readFormat,
     toggleStyle,
     setColor,
     destroyOnly,
