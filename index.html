@@ -1,273 +1,675 @@
 <!doctype html>
 <html lang="tr">
-<head>
-  <meta charset="utf-8">
-  <title>PDF Atölyesi</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; connect-src 'self' blob: data: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com;">
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&display=swap" rel="stylesheet" crossorigin="anonymous">
-  <link rel="stylesheet" href="style.css">
-  <link rel="manifest" href="manifest.json">
-  <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <meta name="theme-color" content="#2a5bd7">
-  <style>
-    @media print {
-      header, #empty, #toast, .modal-back, .bar, #editPanel, .mini-bar, .inline-ocr-wrap, .ocr-h, .ocr-drag {
-        display: none !important;
+  <head>
+    <meta charset="utf-8" />
+    <title>PDF Atölyesi</title>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' blob: data:; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; connect-src 'self' blob: data: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com;" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&display=swap"
+      rel="stylesheet"
+      crossorigin="anonymous" />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="manifest" href="manifest.json" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#2a5bd7" />
+    <style>
+      @media print {
+        header,
+        #empty,
+        #toast,
+        .modal-back,
+        .bar,
+        #editPanel,
+        .mini-bar,
+        .inline-ocr-wrap,
+        .ocr-h,
+        .ocr-drag {
+          display: none !important;
+        }
+        #pages {
+          padding: 0 !important;
+          gap: 0 !important;
+        }
+        .sheet {
+          box-shadow: none !important;
+          margin: 0 auto;
+          page-break-after: always;
+        }
+        .sheet canvas {
+          position: static !important;
+        }
+        body::before {
+          display: none !important;
+        }
+        @page {
+          margin: 0;
+        }
       }
-      #pages { padding: 0 !important; gap: 0 !important; }
-      .sheet { box-shadow: none !important; margin: 0 auto; page-break-after: always; }
-      .sheet canvas { position: static !important; }
-      body::before { display: none !important; }
-      @page { margin: 0; }
-    }
-  </style>
-</head>
-<body>
-<!-- ============ ÜST BAR ============ -->
-<header class="topbar">
-  <div class="brand">
-    <svg class="brand-logo" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M6 2h7l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.6"/>
-      <path d="M13 2v5h5" fill="none" stroke="currentColor" stroke-width="1.6"/>
-      <path d="M8 12h8M8 15h6M8 18h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-    </svg>
-    <span class="brand-name">PDF Atölyesi</span>
-    <span class="ver"></span>
-  </div>
-
-  <nav class="top-actions" aria-label="Ana işlemler">
-    <button id="file" class="btn btn-ghost" title="Dosya Aç (Ctrl+O)">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-      <span>Aç</span>
-    </button>
-
-    <button id="save" class="btn btn-ghost" disabled title="Kaydet (Ctrl+S)">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 3v6h8V3M8 21v-7h8v7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
-      <span>Kaydet</span>
-    </button>
-
-    <button id="saveAs" class="btn btn-ghost" disabled title="Farklı Kaydet">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 3v6h8V3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M15 17l3-3m0 0l3 3m-3-3v8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>Farklı Kaydet</span>
-    </button>
-
-    <button id="print" class="btn btn-ghost" disabled title="Yazdır (Ctrl+P)">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 8h14a2 2 0 0 1 2 2v6h-4v5H7v-5H3v-6a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
-      <span>Yazdır</span>
-    </button>
-
-    <button id="btnConvert" class="btn btn-ghost" disabled title="Word / Excel'e Çevir">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M15 3v4h4M9 13h6M9 17h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-      <span>Word / Excel</span>
-    </button>
-
-    <button id="btnEdit" class="btn btn-accent" data-t="ocr" disabled aria-pressed="false" title="Metin Düzenle (OCR)">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10a2.8 2.8 0 0 0-4-4L4 16v4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M13.5 5.5l5 5" stroke="currentColor" stroke-width="1.6"/></svg>
-      <span>Metin Düzenle</span>
-    </button>
-
-    <button id="themeToggle" class="btn btn-ghost icon-only" title="Koyu / Açık Tema" aria-label="Temayı değiştir">
-      <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-      <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-      <span class="theme-lbl">Tema</span>
-    </button>
-  </nav>
-
-  <!-- Mobilde açılır menü butonu -->
-  <button class="menu-toggle" id="menuToggle" aria-label="Menüyü aç" aria-expanded="false">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-  </button>
-</header>
-
-<!-- ============ ARAÇ ÇUBUĞU ============ -->
-<div class="toolbar" id="toolbar" role="toolbar" aria-label="Düzenleme araçları">
-  <div class="tool-group">
-    <button id="thumbToggleBtn" class="tool" disabled aria-pressed="false" title="Sayfa Önizlemeleri">
-      <svg viewBox="0 0 24 24"><rect x="3" y="4" width="6" height="16" rx="1" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="12" y="4" width="9" height="16" rx="1" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
-      <span>Sayfalar</span>
-    </button>
-  </div>
-
-  <div class="tool-sep" aria-hidden="true"></div>
-
-  <div class="tool-group" id="tools">
-    <button data-t="select" class="tool" aria-pressed="true" title="Seç">
-      <svg viewBox="0 0 24 24"><path d="M5 3l14 8-6 1.5L10 19z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-      <span>Seç</span>
-    </button>
-    <button data-t="text" class="tool" title="Metin Ekle">
-      <svg viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-      <span>Metin</span>
-    </button>
-    <button data-t="pen" class="tool" title="Kalem">
-      <svg viewBox="0 0 24 24"><path d="M4 20l4-1L19 8a2.8 2.8 0 0 0-4-4L4 15l-1 5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-      <span>Kalem</span>
-    </button>
-    <button data-t="hl" class="tool" title="Vurgula">
-      <svg viewBox="0 0 24 24"><path d="M4 20h16M6 15l9-9 4 4-9 9H6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-      <span>Vurgu</span>
-    </button>
-    <button data-t="white" class="tool" title="Beyazla Kapat">
-      <svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8 8l8 8M16 8l-8 8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-      <span>Sil</span>
-    </button>
-    <button data-t="rect" class="tool" title="Dikdörtgen">
-      <svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
-      <span>Kutu</span>
-    </button>
-    <button data-t="ocr" class="tool" title="OCR / Metin Düzenle">
-      <svg viewBox="0 0 24 24"><path d="M4 8V5h5M20 8V5h-5M4 16v3h5M20 16v3h-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M8 9h8M8 12h8M8 15h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-      <span>OCR</span>
-    </button>
-  </div>
-
-  <div class="tool-sep" aria-hidden="true"></div>
-
-  <div class="tool-group">
-    <label class="color-pick" title="Çizim rengi">
-      <span class="swatch swatch-round" id="colorSwatch" style="background:#e63946"></span>
-      <input type="color" id="color" value="#e63946" aria-label="Çizim rengi">
-    </label>
-    <label class="color-pick" title="Arka plan / kapatma rengi">
-      <span class="swatch swatch-sq" id="bgColorSwatch" style="background:#ffffff"></span>
-      <input type="color" id="bgColor" value="#ffffff" aria-label="Arka plan rengi">
-    </label>
-    <button id="undo" class="tool" disabled title="Geri Al (Ctrl+Z)">
-      <svg viewBox="0 0 24 24"><path d="M8 7L4 11l4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 11h9a6 6 0 0 1 0 12h-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-      <span>Geri Al</span>
-    </button>
-  </div>
-
-  <div class="tool-sep" aria-hidden="true"></div>
-
-  <div class="tool-group zoom-group">
-    <button id="zo" class="tool" title="Uzaklaştır">
-      <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M15.5 15.5L21 21M7.5 10.5h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-    </button>
-    <button id="zfit" class="tool" title="Sayfaya Sığdır">
-      <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </button>
-    <button id="zi" class="tool" title="Yakınlaştır">
-      <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M15.5 15.5L21 21M7.5 10.5h6M10.5 7.5v6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-    </button>
-  </div>
-
-  <div class="tool-sep" aria-hidden="true"></div>
-
-  <div class="tool-group page-nav" id="pageNav" title="Sayfaya git (yazıp Enter'a basın)">
-    <input type="number" id="pageNum" min="1" value="1" disabled aria-label="Sayfa numarası" inputmode="numeric">
-    <span class="page-slash">/</span>
-    <span id="pageTotal">0</span>
-  </div>
-</div>
-
-<!-- ============ SOL KÜÇÜK ÖNİZLEME PANELİ ============ -->
-<aside id="thumbPanel" hidden aria-label="Sayfa önizlemeleri">
-  <div id="thumbList" class="thumb-list"></div>
-  <button type="button" id="thumbCollapse" class="thumb-edge-btn" title="Önizleme panelini gizle/göster" aria-label="Önizleme panelini gizle">◀</button>
-</aside>
-<div id="thumbBackdrop" class="thumb-backdrop" hidden></div>
-
-<!-- ============ İÇERİK ============ -->
-<main class="stage">
-  <div id="empty" class="empty">
-    <svg viewBox="0 0 24 24" class="empty-icon" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5l5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-    <h1>PDF veya görseli buraya bırakın</h1>
-    <p>Dosyanız tarayıcıdan çıkmaz. <b>PDF, PNG, JPG</b> açabilir veya ekran görüntüsünü <b>Ctrl+V</b> ile yapıştırıp düzenleyebilir ve Word/Excel'e çevirebilirsiniz.</p>
-    <div class="acts">
-      <button type="button" id="emptyOpen" class="btn btn-accent">PDF / Görsel Seç</button>
-      <button type="button" id="sample" class="btn btn-ghost">Örnek Belge Aç</button>
-    </div>
-  </div>
-  <div id="pages"></div>
-</main>
-
-<!-- ============ SAĞ BİÇİMLENDİRME PANELİ ============ -->
-<aside id="editPanel" hidden aria-label="Metin biçimlendirme paneli">
-  <div class="ep-head">
-    <span class="ep-title">BİÇİMLENDİR</span>
-    <span class="ep-badge" id="epBadge">Blok seçin</span>
-  </div>
-
-  <div class="ep-body" id="epControls">
-    <div class="ep-group">
-      <label class="ep-lbl" for="epFont">Yazı Tipi</label>
-      <select id="epFont"></select>
-      <div class="ep-hint" id="epFontHint"></div>
-    </div>
-
-    <div class="ep-row ep-style-row">
-      <div class="ep-group ep-sz-col">
-        <label class="ep-lbl" for="epSz">Boyut (pt)</label>
-        <input type="number" id="epSz" min="6" max="120" step="0.5" value="12">
+    </style>
+  </head>
+  <body>
+    <!-- ============ ÜST BAR ============ -->
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-logo" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M6 2h7l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6" />
+          <path
+            d="M13 2v5h5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6" />
+          <path
+            d="M8 12h8M8 15h6M8 18h4"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round" />
+        </svg>
+        <span class="brand-name">PDF Atölyesi</span>
+        <span class="ver"></span>
       </div>
-      <div class="ep-group ep-color-col">
-        <label class="ep-lbl" for="epFg">Renk</label>
-        <label class="ep-color-box" title="Yazı rengi">
-          <input type="color" id="epFg" value="#111111" aria-label="Yazı rengi">
+
+      <nav class="top-actions" aria-label="Ana işlemler">
+        <button id="file" class="btn btn-ghost" title="Dosya Aç (Ctrl+O)">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linejoin="round" />
+          </svg>
+          <span>Aç</span>
+        </button>
+
+        <button
+          id="save"
+          class="btn btn-ghost"
+          disabled
+          title="Kaydet (Ctrl+S)">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M5 3h11l3 3v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6" />
+            <path
+              d="M8 3v6h8V3M8 21v-7h8v7"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6" />
+          </svg>
+          <span>Kaydet</span>
+        </button>
+
+        <button
+          id="saveAs"
+          class="btn btn-ghost"
+          disabled
+          title="Farklı Kaydet">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M5 3h11l3 3v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6" />
+            <path
+              d="M8 3v6h8V3"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6" />
+            <path
+              d="M15 17l3-3m0 0l3 3m-3-3v8"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round" />
+          </svg>
+          <span>Farklı Kaydet</span>
+        </button>
+
+        <button
+          id="print"
+          class="btn btn-ghost"
+          disabled
+          title="Yazdır (Ctrl+P)">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M7 8V3h10v5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6" />
+            <path
+              d="M5 8h14a2 2 0 0 1 2 2v6h-4v5H7v-5H3v-6a2 2 0 0 1 2-2z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6" />
+          </svg>
+          <span>Yazdır</span>
+        </button>
+
+        <button
+          id="btnConvert"
+          class="btn btn-ghost"
+          disabled
+          title="Word / Excel'e Çevir">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M6 3h9l4 4v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6" />
+            <path
+              d="M15 3v4h4M9 13h6M9 17h4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round" />
+          </svg>
+          <span>Word / Excel</span>
+        </button>
+
+        <button
+          id="btnEdit"
+          class="btn btn-accent"
+          data-t="ocr"
+          disabled
+          aria-pressed="false"
+          title="Metin Düzenle (OCR)">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M4 20h4l10-10a2.8 2.8 0 0 0-4-4L4 16v4z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linejoin="round" />
+            <path d="M13.5 5.5l5 5" stroke="currentColor" stroke-width="1.6" />
+          </svg>
+          <span>Metin Düzenle</span>
+        </button>
+
+        <button
+          id="themeToggle"
+          class="btn btn-ghost icon-only"
+          title="Koyu / Açık Tema"
+          aria-label="Temayı değiştir">
+          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linejoin="round" />
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+            <circle
+              cx="12"
+              cy="12"
+              r="4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7" />
+            <path
+              d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round" />
+          </svg>
+          <span class="theme-lbl">Tema</span>
+        </button>
+      </nav>
+
+      <!-- Mobilde açılır menü butonu -->
+      <button
+        class="menu-toggle"
+        id="menuToggle"
+        aria-label="Menüyü aç"
+        aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M4 6h16M4 12h16M4 18h16"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round" />
+        </svg>
+      </button>
+    </header>
+
+    <!-- ============ ARAÇ ÇUBUĞU ============ -->
+    <div
+      class="toolbar"
+      id="toolbar"
+      role="toolbar"
+      aria-label="Düzenleme araçları">
+      <div class="tool-group">
+        <button
+          id="thumbToggleBtn"
+          class="tool"
+          disabled
+          aria-pressed="false"
+          title="Sayfa Önizlemeleri">
+          <svg viewBox="0 0 24 24">
+            <rect
+              x="3"
+              y="4"
+              width="6"
+              height="16"
+              rx="1"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7" />
+            <rect
+              x="12"
+              y="4"
+              width="9"
+              height="16"
+              rx="1"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7" />
+          </svg>
+          <span>Sayfalar</span>
+        </button>
+      </div>
+
+      <div class="tool-sep" aria-hidden="true"></div>
+
+      <div class="tool-group" id="tools">
+        <button data-t="select" class="tool" aria-pressed="true" title="Seç">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M5 3l14 8-6 1.5L10 19z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linejoin="round" />
+          </svg>
+          <span>Seç</span>
+        </button>
+        <button data-t="text" class="tool" title="Metin Ekle">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M5 6V4h14v2M12 4v16M9 20h6"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round" />
+          </svg>
+          <span>Metin</span>
+        </button>
+        <button data-t="pen" class="tool" title="Kalem">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M4 20l4-1L19 8a2.8 2.8 0 0 0-4-4L4 15l-1 5z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linejoin="round" />
+          </svg>
+          <span>Kalem</span>
+        </button>
+        <button data-t="hl" class="tool" title="Vurgula">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M4 20h16M6 15l9-9 4 4-9 9H6z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linejoin="round" />
+          </svg>
+          <span>Vurgu</span>
+        </button>
+        <button data-t="white" class="tool" title="Beyazla Kapat">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M4 4h16v16H4z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7" />
+            <path
+              d="M8 8l8 8M16 8l-8 8"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round" />
+          </svg>
+          <span>Sil</span>
+        </button>
+        <button data-t="rect" class="tool" title="Dikdörtgen">
+          <svg viewBox="0 0 24 24">
+            <rect
+              x="4"
+              y="6"
+              width="16"
+              height="12"
+              rx="1"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7" />
+          </svg>
+          <span>Kutu</span>
+        </button>
+        <button data-t="ocr" class="tool" title="OCR / Metin Düzenle">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M4 8V5h5M20 8V5h-5M4 16v3h5M20 16v3h-5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round" />
+            <path
+              d="M8 9h8M8 12h8M8 15h5"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round" />
+          </svg>
+          <span>OCR</span>
+        </button>
+      </div>
+
+      <div class="tool-sep" aria-hidden="true"></div>
+
+      <div class="tool-group">
+        <label class="color-pick" title="Çizim rengi">
+          <span
+            class="swatch swatch-round"
+            id="colorSwatch"
+            style="background: #e63946"></span>
+          <input
+            type="color"
+            id="color"
+            value="#e63946"
+            aria-label="Çizim rengi" />
         </label>
+        <label class="color-pick" title="Arka plan / kapatma rengi">
+          <span
+            class="swatch swatch-sq"
+            id="bgColorSwatch"
+            style="background: #ffffff"></span>
+          <input
+            type="color"
+            id="bgColor"
+            value="#ffffff"
+            aria-label="Arka plan rengi" />
+        </label>
+        <button id="undo" class="tool" disabled title="Geri Al (Ctrl+Z)">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M8 7L4 11l4 4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round" />
+            <path
+              d="M4 11h9a6 6 0 0 1 0 12h-3"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round" />
+          </svg>
+          <span>Geri Al</span>
+        </button>
       </div>
-      <div class="ep-group ep-bi-col">
-        <span class="ep-lbl">Stil</span>
-        <div class="ep-seg">
-          <button type="button" id="epB" title="Kalın"><b>B</b></button>
-          <button type="button" id="epI" title="İtalik"><i>I</i></button>
+
+      <div class="tool-sep" aria-hidden="true"></div>
+
+      <div class="tool-group zoom-group">
+        <button id="zo" class="tool" title="Uzaklaştır">
+          <svg viewBox="0 0 24 24">
+            <circle
+              cx="10.5"
+              cy="10.5"
+              r="6.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7" />
+            <path
+              d="M15.5 15.5L21 21M7.5 10.5h6"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round" />
+          </svg>
+        </button>
+        <button id="zfit" class="tool" title="Sayfaya Sığdır">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round" />
+          </svg>
+        </button>
+        <button id="zi" class="tool" title="Yakınlaştır">
+          <svg viewBox="0 0 24 24">
+            <circle
+              cx="10.5"
+              cy="10.5"
+              r="6.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7" />
+            <path
+              d="M15.5 15.5L21 21M7.5 10.5h6M10.5 7.5v6"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="tool-sep" aria-hidden="true"></div>
+
+      <div
+        class="tool-group page-nav"
+        id="pageNav"
+        title="Sayfaya git (yazıp Enter'a basın)">
+        <input
+          type="number"
+          id="pageNum"
+          min="1"
+          value="1"
+          disabled
+          aria-label="Sayfa numarası"
+          inputmode="numeric" />
+        <span class="page-slash">/</span>
+        <span id="pageTotal">0</span>
+      </div>
+    </div>
+
+    <!-- ============ SOL KÜÇÜK ÖNİZLEME PANELİ ============ -->
+    <aside id="thumbPanel" hidden aria-label="Sayfa önizlemeleri">
+      <div id="thumbList" class="thumb-list"></div>
+      <button
+        type="button"
+        id="thumbCollapse"
+        class="thumb-edge-btn"
+        title="Önizleme panelini gizle/göster"
+        aria-label="Önizleme panelini gizle">
+        ◀
+      </button>
+    </aside>
+    <div id="thumbBackdrop" class="thumb-backdrop" hidden></div>
+
+    <!-- ============ İÇERİK ============ -->
+    <main class="stage">
+      <div id="empty" class="empty">
+        <svg viewBox="0 0 24 24" class="empty-icon" aria-hidden="true">
+          <path
+            d="M12 16V4m0 0L7 9m5-5l5 5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round" />
+          <path
+            d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round" />
+        </svg>
+        <h1>PDF veya görseli (deneysel) buraya bırakın</h1>
+        <p>
+          Dosyanız tarayıcıdan çıkmaz.
+          <b>PDF, PNG, JPG</b>
+          açabilir veya ekran görüntüsünü
+          <b>Ctrl+V</b>
+          ile yapıştırıp düzenleyebilir ve Word/Excel'e çevirebilirsiniz.
+        </p>
+        <div class="acts">
+          <button type="button" id="emptyOpen" class="btn btn-accent">
+            PDF / Görsel Seç
+          </button>
+          <button type="button" id="sample" class="btn btn-ghost">
+            Örnek Belge Aç
+          </button>
         </div>
       </div>
-    </div>
+      <div id="pages"></div>
+    </main>
 
-    <div class="ep-group">
-      <span class="ep-lbl">Hizalama</span>
-      <div class="ep-seg" id="epAlignRow">
-        <button type="button" data-al="left" title="Sola yasla"></button>
-        <button type="button" data-al="center" title="Ortala"></button>
-        <button type="button" data-al="right" title="Sağa yasla"></button>
-        <button type="button" data-al="justify" title="İki yana yasla"></button>
-        <button type="button" id="epIn" title="İlk satır girintisi"></button>
+    <!-- ============ SAĞ BİÇİMLENDİRME PANELİ ============ -->
+    <aside id="editPanel" hidden aria-label="Metin biçimlendirme paneli">
+      <div class="ep-head">
+        <span class="ep-title">BİÇİMLENDİR</span>
+        <span class="ep-badge" id="epBadge">Blok seçin</span>
       </div>
-    </div>
 
-    <div class="ep-row">
-      <div class="ep-group grow">
-        <label class="ep-lbl" for="epLh">Satır Aralığı</label>
-        <input type="number" id="epLh" min="0.9" max="3" step="0.05" value="1.25">
-      </div>
-      <div class="ep-group ep-color-col">
-        <label class="ep-lbl" for="epBg">Zemin</label>
-        <label class="ep-color-box" title="Zemin rengi">
-          <input type="color" id="epBg" value="#ffffff" aria-label="Zemin rengi">
+      <div class="ep-body" id="epControls">
+        <div class="ep-group">
+          <label class="ep-lbl" for="epFont">Yazı Tipi</label>
+          <select id="epFont"></select>
+          <div class="ep-hint" id="epFontHint"></div>
+        </div>
+
+        <div class="ep-row ep-style-row">
+          <div class="ep-group ep-sz-col">
+            <label class="ep-lbl" for="epSz">Boyut (pt)</label>
+            <input
+              type="number"
+              id="epSz"
+              min="6"
+              max="120"
+              step="0.5"
+              value="12" />
+          </div>
+          <div class="ep-group ep-color-col">
+            <label class="ep-lbl" for="epFg">Renk</label>
+            <label class="ep-color-box" title="Yazı rengi">
+              <input
+                type="color"
+                id="epFg"
+                value="#111111"
+                aria-label="Yazı rengi" />
+            </label>
+          </div>
+          <div class="ep-group ep-bi-col">
+            <span class="ep-lbl">Stil</span>
+            <div class="ep-seg">
+              <button type="button" id="epB" title="Kalın"><b>B</b></button>
+              <button type="button" id="epI" title="İtalik"><i>I</i></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="ep-group">
+          <span class="ep-lbl">Hizalama</span>
+          <div class="ep-seg" id="epAlignRow">
+            <button type="button" data-al="left" title="Sola yasla"></button>
+            <button type="button" data-al="center" title="Ortala"></button>
+            <button type="button" data-al="right" title="Sağa yasla"></button>
+            <button
+              type="button"
+              data-al="justify"
+              title="İki yana yasla"></button>
+            <button
+              type="button"
+              id="epIn"
+              title="İlk satır girintisi"></button>
+          </div>
+        </div>
+
+        <div class="ep-row">
+          <div class="ep-group grow">
+            <label class="ep-lbl" for="epLh">Satır Aralığı</label>
+            <input
+              type="number"
+              id="epLh"
+              min="0.9"
+              max="3"
+              step="0.05"
+              value="1.25" />
+          </div>
+          <div class="ep-group ep-color-col">
+            <label class="ep-lbl" for="epBg">Zemin</label>
+            <label class="ep-color-box" title="Zemin rengi">
+              <input
+                type="color"
+                id="epBg"
+                value="#ffffff"
+                aria-label="Zemin rengi" />
+            </label>
+          </div>
+        </div>
+
+        <label
+          class="ep-check"
+          title="Arka plandaki filigranı silmeden sadece eski yazıyı temizler">
+          <input type="checkbox" id="epWm" />
+          Filigranı koru
         </label>
       </div>
-    </div>
 
-    <label class="ep-check" title="Arka plandaki filigranı silmeden sadece eski yazıyı temizler">
-      <input type="checkbox" id="epWm"> Filigranı koru
-    </label>
-  </div>
+      <div class="ep-foot">
+        <div class="ep-count" id="epCount">Henüz değişiklik yok</div>
+        <div class="ep-acts">
+          <button type="button" class="btn sec" id="epDiscard" disabled>
+            İptal
+          </button>
+          <button type="button" class="btn pri" id="epApplyAll" disabled>
+            Tümünü Uygula
+          </button>
+        </div>
+      </div>
+    </aside>
 
-  <div class="ep-foot">
-    <div class="ep-count" id="epCount">Henüz değişiklik yok</div>
-    <div class="ep-acts">
-      <button type="button" class="btn sec" id="epDiscard" disabled>İptal</button>
-      <button type="button" class="btn pri" id="epApplyAll" disabled>Tümünü Uygula</button>
-    </div>
-  </div>
-</aside>
+    <div id="toast" role="status" aria-live="polite"></div>
 
-<div id="toast" role="status" aria-live="polite"></div>
+    <!-- Harici Kütüphaneler -->
+    <script
+      src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"
+      crossorigin="anonymous"
+      referrerpolicy="no-referrer"
+      defer></script>
+    <script
+      src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"
+      crossorigin="anonymous"
+      referrerpolicy="no-referrer"
+      defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
+    <script
+      src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"
+      crossorigin="anonymous"
+      referrerpolicy="no-referrer"
+      defer></script>
 
-<!-- Harici Kütüphaneler -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
-
-<!-- Uygulama Dosyaları -->
-<script src="app.js" defer></script>
-<script src="ocr.js" defer></script>
-<script src="export.js" defer></script>
-<script src="image-export.js" defer></script>
-</body>
+    <!-- Uygulama Dosyaları -->
+    <script src="app.js" defer></script>
+    <script src="ocr.js" defer></script>
+    <script src="export.js" defer></script>
+    <!--<script src="image-export.js" defer></script>-->
+    <script src="image-ocr-pro.js" defer></script>
+  </body>
 </html>
