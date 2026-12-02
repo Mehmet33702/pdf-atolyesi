@@ -7,7 +7,7 @@ const path = require('path');
 const fs = require('fs/promises');
 
 const NM = path.join(__dirname, 'node_modules');
-const ALLOWED_NPM = new Set(['tesseract.js', 'tesseract.js-core']);
+const ALLOWED_NPM = new Set(['tesseract.js', 'tesseract.js-core', '@pdf-lib/fontkit']);
 const MIME = {
   '.js': 'text/javascript',
   '.mjs': 'text/javascript',
@@ -30,8 +30,10 @@ function mapToLocal(u) {
     else if (/^\/ajax\/libs\/pdf-lib\/[^/]+\/pdf-lib\.min\.js$/.test(u.pathname))
       p = path.join(NM, 'pdf-lib', 'dist', 'pdf-lib.min.js');
   } else if (u.hostname === 'cdn.jsdelivr.net') {
-    m = u.pathname.match(/^\/npm\/([^/@]+)@[^/]+\/(.+)$/);
-    if (m && ALLOWED_NPM.has(m[1])) p = path.join(NM, m[1], decodeURIComponent(m[2]));
+    m = u.pathname.match(/^\/npm\/((?:@[^/]+\/)?[^/@]+)@[^/]+\/(.+)$/);
+    if (m && ALLOWED_NPM.has(m[1])) {
+      p = path.join(NM, ...m[1].split('/'), decodeURIComponent(m[2]));
+    }
   } else if (u.hostname === 'tessdata.projectnaptha.com') {
     m = u.pathname.match(/^\/4\.0\.0\/(tur\.traineddata\.gz)$/);
     if (m) p = path.join(NM, '@tesseract.js-data', 'tur', '4.0.0', m[1]);

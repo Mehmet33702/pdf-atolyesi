@@ -1,8 +1,8 @@
-const VERSION = 'v2.9.16';
+const VERSION = 'v2.9.14';
 const CACHE = `pdf-atolyesi-${VERSION}`;
 const ASSETS = [
   './', './index.html', './style.css', './app.js', './ocr.js',
-  './export.js', './image-export.js', './manifest.json', './icon.svg'
+  './export.js', './image-ocr-pro.js', './manifest.json', './icon.svg'
 ];
 
 self.addEventListener('install', e => {
