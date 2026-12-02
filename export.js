@@ -959,9 +959,11 @@
           .map((w) => [w.x0, w.x1])
           .sort((a, b) => a[0] - b[0]);
         const bands = [];
+        const hMedCol = median(colWords.map((w) => w.y1 - w.y0)) || 10;
+        const mergeTol = Math.max(6, hMedCol * 0.85);
         for (const [a, b] of iv) {
           const last = bands[bands.length - 1];
-          if (last && a <= last[1] + 2) last[1] = Math.max(last[1], b);
+          if (last && a <= last[1] + mergeTol) last[1] = Math.max(last[1], b);
           else bands.push([a, b]);
         }
         if (bands.length >= 2) {
