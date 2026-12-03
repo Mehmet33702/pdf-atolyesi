@@ -1,0 +1,17 @@
+# Bağımlılıklar (GitHub Actions bunları otomatik kurar)
+node_modules/
+
+# Derleme çıktıları ve çalıştırılabilir dosyalar
+dist/
+*.exe
+
+# Yedek ve arşiv dosyaları (repoda yer kaplamaması için)
+*.rar
+*.zip
+*.7z
+
+# İşletim sistemi, editör ve günlük kalıntıları
+.DS_Store
+Thumbs.db
+.vscode/
+*.log
