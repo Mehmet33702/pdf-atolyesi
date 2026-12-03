@@ -380,7 +380,15 @@ async function getOcrWorker() {
   if (ocrWorkerLoading) return ocrWorkerLoading;
   ocrWorkerLoading = (async () => {
     toast('Türkçe OCR modeli yükleniyor...');
-    const w = await Tesseract.createWorker('tur', 1);
+    const isLocalExe = location.hostname === '127.0.0.1';
+    const w = isLocalExe
+      ? await Tesseract.createWorker('tur', 1, {
+          workerPath: '/node_modules/tesseract.js/dist/worker.min.js',
+          corePath: '/node_modules/tesseract.js-core',
+          langPath: '/node_modules/@tesseract.js-data/tur/4.0.0',
+          workerBlobURL: false
+        })
+      : await Tesseract.createWorker('tur', 1);
     ocrWorker = w;
     ocrWorkerLoading = null;
     return w;

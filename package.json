@@ -16,7 +16,8 @@
     "@tesseract.js-data/tur": "^1.0.0",
     "pdf-lib": "1.17.1",
     "pdfjs-dist": "3.11.174",
-    "tesseract.js": "^5.1.1"
+    "tesseract.js": "5.1.1",
+    "tesseract.js-core": "5.1.1"
   },
   "devDependencies": {
     "electron": "^35.0.0",
@@ -32,7 +33,7 @@
       "app.js",
       "ocr.js",
       "export.js",
-      "image-ocr-pro.js",
+      "image-ocr.js",
       "style.css",
       "icon.svg",
       "package.json",
