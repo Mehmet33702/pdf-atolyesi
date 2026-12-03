@@ -91,6 +91,30 @@ svg { width: 20px; height: 20px; display: block; }
   user-select: none;
 }
 
+.portable-dl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  color: var(--mute);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  text-decoration: none;
+  flex: none;
+  transition: color .15s, border-color .15s, background .15s;
+}
+.portable-dl svg {
+  width: 15px;
+  height: 15px;
+}
+.portable-dl:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
 .top-actions {
   display: flex;
   align-items: center;
