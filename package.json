@@ -1,7 +1,7 @@
 {
   "name": "pdf-atolyesi",
   "productName": "PDF Atolyesi",
-  "version": "2.9.14",
+  "version": "1.9.14",
   "description": "Tarayıcıda ve masaüstünde yerel, güvenli PDF ve görsel düzenleyici / dönüştürücü",
   "main": "main.js",
   "author": "PDF Atolyesi",

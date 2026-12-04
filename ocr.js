@@ -1596,6 +1596,11 @@ async function openFloatingOcrEditor(pg, box, R) {
   const ta = document.createElement('div');
   ta.className = 'inline-ocr-editor';
   ta.contentEditable = 'true';
+  ta.addEventListener('paste', e => {
+    e.preventDefault();
+    const text = (e.clipboardData || window.clipboardData).getData('text/plain');
+    document.execCommand('insertText', false, text);
+  });
   ta.spellcheck = false;
   ta.innerHTML = runsToHtml(state.runs);
   wrap.appendChild(ta);

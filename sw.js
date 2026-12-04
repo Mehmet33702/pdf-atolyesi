@@ -1,4 +1,4 @@
-const VERSION = 'v2.9.14';
+const VERSION = 'v1.9.14';
 const CACHE = `pdf-atolyesi-${VERSION}`;
 const ASSETS = [
   './', './index.html', './style.css', './app.js', './ocr.js',

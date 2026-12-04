@@ -1,4 +1,4 @@
-# PDF Atölyesi (v2.9.14)
+# PDF Atölyesi (v1.9.14)
 
 Tarayıcıda ve masaüstünde çalışan, sunucu gerektirmeyen PDF ve görsel düzenleyici / dönüştürücü. Dosyalarınız cihazınızdan çıkmaz; tüm işlemler yerel olarak yapılır.
 

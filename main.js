@@ -57,11 +57,16 @@ function mapToLocal(u) {
 
 // Uygulama ve node_modules dosyalarını yerelde 127.0.0.1 üzerinden sunar
 function startLocalServer() {
+  const BLOCKED = new Set(['main.js', 'package.json', 'package-lock.json']);
   return new Promise((resolve) => {
     const server = http.createServer(async (req, res) => {
       try {
         const cleanPath = decodeURIComponent((req.url || '/').split('?')[0]);
         const rel = cleanPath === '/' ? 'index.html' : cleanPath.replace(/^\/+/, '');
+        if (BLOCKED.has(rel.toLowerCase())) {
+          res.writeHead(403);
+          return res.end();
+        }
         const target = path.join(ROOT, rel);
         if (!inside(ROOT, target)) {
           res.writeHead(403);
@@ -70,7 +75,7 @@ function startLocalServer() {
         const buf = await fs.readFile(target);
         res.writeHead(200, {
           'Content-Type': MIME[path.extname(target)] || 'application/octet-stream',
-          'Access-Control-Allow-Origin': '*'
+          'X-Content-Type-Options': 'nosniff'
         });
         res.end(buf);
       } catch (_) {

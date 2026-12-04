@@ -1681,7 +1681,7 @@ async function syncVersionFromSw() {
       }
     }
   } catch (_) {}
-  if (!el.textContent.trim()) el.textContent = "v2.9.14";
+  if (!el.textContent.trim()) el.textContent = "v1.9.14";
 }
 syncVersionFromSw();
 
