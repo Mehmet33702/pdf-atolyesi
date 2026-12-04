@@ -39,8 +39,10 @@
       for (let x = 1; x < cw - 2; x += stepX) {
         const p1 = (row + x) * 4;
         const p2 = (row + x + 1) * 4;
-        const l1 = (rgba[p1] * 299 + rgba[p1 + 1] * 587 + rgba[p1 + 2] * 114) / 1000;
-        const l2 = (rgba[p2] * 299 + rgba[p2 + 1] * 587 + rgba[p2 + 2] * 114) / 1000;
+        const l1 =
+          (rgba[p1] * 299 + rgba[p1 + 1] * 587 + rgba[p1 + 2] * 114) / 1000;
+        const l2 =
+          (rgba[p2] * 299 + rgba[p2 + 1] * 587 + rgba[p2 + 2] * 114) / 1000;
         totalPairs++;
         if (Math.abs(l1 - l2) < 1.2) flatPairs++;
         if (l1 > 248) pureWhite++;
@@ -213,7 +215,11 @@
             src[idx + w] * 2 +
             src[idx + w + 1]) >>
           4;
-        const v = clamp(Math.round(src[idx] + (src[idx] - blur) * amount), 0, 255);
+        const v = clamp(
+          Math.round(src[idx] + (src[idx] - blur) * amount),
+          0,
+          255,
+        );
         const p = idx * 4;
         d[p] = d[p + 1] = d[p + 2] = v;
       }
@@ -240,7 +246,8 @@
         for (let yy = ya; yy < yb; yy += stY) {
           for (let xx = xa; xx < xb; xx += stX) {
             const p = (yy * w + xx) * 4;
-            sum += (rgba[p] * 299 + rgba[p + 1] * 587 + rgba[p + 2] * 114) / 1000;
+            sum +=
+              (rgba[p] * 299 + rgba[p + 1] * 587 + rgba[p + 2] * 114) / 1000;
             n++;
           }
         }
@@ -526,7 +533,8 @@
     const sw = srcCanvas.width,
       sh = srcCanvas.height;
     const targetW = isScreenshot ? 2200 : 2500;
-    const upScale = sw < targetW ? Math.min(2.6, targetW / Math.max(1, sw)) : 1.0;
+    const upScale =
+      sw < targetW ? Math.min(2.6, targetW / Math.max(1, sw)) : 1.0;
     const cw = Math.round(sw * upScale),
       ch = Math.round(sh * upScale);
 
@@ -545,7 +553,9 @@
     if (isScreenshot) {
       // Ekran görüntüsünde noktalı harfleri korumak için yumuşak gri ölçek + hafif keskinleştirme
       for (let i = 0, p = 0; i < n; i++, p += 4) {
-        const g = Math.round((d[p] * 299 + d[p + 1] * 587 + d[p + 2] * 114) / 1000);
+        const g = Math.round(
+          (d[p] * 299 + d[p + 1] * 587 + d[p + 2] * 114) / 1000,
+        );
         const v = g > 235 ? 255 : g < 25 ? 0 : g;
         d[p] = d[p + 1] = d[p + 2] = v;
         d[p + 3] = 255;
@@ -594,7 +604,8 @@
           area;
         // Arka planı beyaza çek, koyu pikselleri (Türkçe noktalar dahil) koru
         const norm = bg > 15 ? (lum[i] / bg) * 255 : lum[i];
-        const v = norm > 224 ? 255 : clamp(Math.round((norm - 35) * 1.25), 0, 255);
+        const v =
+          norm > 224 ? 255 : clamp(Math.round((norm - 35) * 1.25), 0, 255);
         const p = i * 4;
         d[p] = d[p + 1] = d[p + 2] = v;
         d[p + 3] = 255;
@@ -627,7 +638,8 @@
           d2 = lum[dn2 + x];
         if (
           (u2 - v >= 7 && d2 - v >= 7) ||
-          (Math.abs(v - lum[up1 + x]) >= 24 && Math.abs(lum[up1 + x] - u2) <= 10)
+          (Math.abs(v - lum[up1 + x]) >= 24 &&
+            Math.abs(lum[up1 + x] - u2) <= 10)
         ) {
           hMask[i] = 1;
         }
@@ -665,7 +677,8 @@
       for (let j = 0; j < tables.length; j++) {
         if (i === j) continue;
         const other = tables[j];
-        if (contains(b, boxOf(other)) && other.R * other.C >= cells) return false;
+        if (contains(b, boxOf(other)) && other.R * other.C >= cells)
+          return false;
       }
       return true;
     });
@@ -681,7 +694,9 @@
     if (w < 120 || h < 90) return false;
     const dark = (x, y) => {
       const p = (y * cw + x) * 4;
-      return (rgba[p] * 299 + rgba[p + 1] * 587 + rgba[p + 2] * 114) / 1000 < 150;
+      return (
+        (rgba[p] * 299 + rgba[p + 1] * 587 + rgba[p + 2] * 114) / 1000 < 150
+      );
     };
     const bands = [];
     let cur = null;
@@ -726,7 +741,7 @@
   }
 
   // Çizgisiz tablo için yalnızca çok sütunlu düzenli blokları yakalayan izdüşüm motoru
-function detectTableByProjection(rgba, cw, ch, roi = null) {
+  function detectTableByProjection(rgba, cw, ch, roi = null) {
     const rx0 = roi ? Math.max(0, Math.floor(roi.x0)) : 0;
     const rx1 = roi ? Math.min(cw, Math.ceil(roi.x1)) : cw;
     const ry0 = roi ? Math.max(0, Math.floor(roi.y0)) : 0;
@@ -737,7 +752,9 @@ function detectTableByProjection(rgba, cw, ch, roi = null) {
 
     const dark = (x, y) => {
       const p = (y * cw + x) * 4;
-      return (rgba[p] * 299 + rgba[p + 1] * 587 + rgba[p + 2] * 114) / 1000 < 160;
+      return (
+        (rgba[p] * 299 + rgba[p + 1] * 587 + rgba[p + 2] * 114) / 1000 < 160
+      );
     };
 
     // 1) Yatay izdüşüm: metin satırlarını bul
@@ -849,7 +866,9 @@ function detectTableByProjection(rgba, cw, ch, roi = null) {
     const stepY = Math.max(1, Math.floor(sh / 8));
     const pushBorder = (x, y) => {
       const p = (y * sw + x) * 4;
-      borderLums.push((data[p] * 299 + data[p + 1] * 587 + data[p + 2] * 114) / 1000);
+      borderLums.push(
+        (data[p] * 299 + data[p + 1] * 587 + data[p + 2] * 114) / 1000,
+      );
     };
     for (let x = 0; x < sw; x += stepX) {
       pushBorder(x, 0);
@@ -881,11 +900,31 @@ function detectTableByProjection(rgba, cw, ch, roi = null) {
       }
     }
     const isIconOnly =
-      !isDarkBg && fgCount >= 10 && colorFgCount / fgCount > 0.82 && sw < sh * 1.9;
-    return { bgLum, isDarkBg, hasInk: fgCount >= 1, isIconOnly, minLum, maxLum };
+      !isDarkBg &&
+      fgCount >= 10 &&
+      colorFgCount / fgCount > 0.82 &&
+      sw < sh * 1.9;
+    return {
+      bgLum,
+      isDarkBg,
+      hasInk: fgCount >= 1,
+      isIconOnly,
+      minLum,
+      maxLum,
+    };
   }
 
-  function renderCellCanvas(srcCanvas, sx, sy, sw, sh, stats, zoom, pad, binarize) {
+  function renderCellCanvas(
+    srcCanvas,
+    sx,
+    sy,
+    sw,
+    sh,
+    stats,
+    zoom,
+    pad,
+    binarize,
+  ) {
     const cw = Math.ceil(sw * zoom) + pad * 2;
     const ch = Math.ceil(sh * zoom) + pad * 2;
     const cellCanvas = document.createElement("canvas");
@@ -945,7 +984,8 @@ function detectTableByProjection(rgba, cw, ch, roi = null) {
           .trim();
         if (!t) continue;
         const conf = typeof wd.confidence === "number" ? wd.confidence : 100;
-        if (!isDarkBg && t.length <= 2 && conf < 28 && !/^\d+$/.test(t)) continue;
+        if (!isDarkBg && t.length <= 2 && conf < 28 && !/^\d+$/.test(t))
+          continue;
         const x0 = sx + Math.max(0, (wd.bbox.x0 - pad) / zoom);
         const y0 = sy + Math.max(0, (wd.bbox.y0 - pad) / zoom);
         const x1 = sx + Math.min(sw, (wd.bbox.x1 - pad) / zoom);
@@ -1004,8 +1044,12 @@ function detectTableByProjection(rgba, cw, ch, roi = null) {
   ) {
     const rw = rect.x1 - rect.x0,
       rh = rect.y1 - rect.y0;
-    const insX = isBordered ? Math.max(2, Math.min(5, Math.round(rw * 0.035))) : 0;
-    const insY = isBordered ? Math.max(2, Math.min(4, Math.round(rh * 0.06))) : 0;
+    const insX = isBordered
+      ? Math.max(2, Math.min(5, Math.round(rw * 0.035)))
+      : 0;
+    const insY = isBordered
+      ? Math.max(2, Math.min(4, Math.round(rh * 0.06)))
+      : 0;
     const sx = Math.max(0, Math.floor(rect.x0 + insX));
     const sy = Math.max(0, Math.floor(rect.y0 + insY));
     const sw = Math.floor(rect.x1 - insX) - sx;
@@ -1032,20 +1076,61 @@ function detectTableByProjection(rgba, cw, ch, roi = null) {
       return ws.length ? mean(ws.map((w) => w.c || 0)) : 0;
     };
 
-    const c1 = renderCellCanvas(srcCanvas, sx, sy, sw, sh, stats, zoom1, pad1, false);
+    const c1 = renderCellCanvas(
+      srcCanvas,
+      sx,
+      sy,
+      sw,
+      sh,
+      stats,
+      zoom1,
+      pad1,
+      false,
+    );
     const { data: d1 } = await worker.recognize(c1);
     c1.width = c1.height = 0;
-    let out = extractCellWords(d1, rect, sx, sy, sw, sh, zoom1, pad1, stats.isDarkBg);
+    let out = extractCellWords(
+      d1,
+      rect,
+      sx,
+      sy,
+      sw,
+      sh,
+      zoom1,
+      pad1,
+      stats.isDarkBg,
+    );
     const conf1 = avgConf(out);
 
     if (out.length === 0 || conf1 < 74) {
       const zoom2 = clamp(zoom1 * 1.2, 3.5, 6.0);
       const pad2 = 34;
-      const c2 = renderCellCanvas(srcCanvas, sx, sy, sw, sh, stats, zoom2, pad2, true);
+      const c2 = renderCellCanvas(
+        srcCanvas,
+        sx,
+        sy,
+        sw,
+        sh,
+        stats,
+        zoom2,
+        pad2,
+        true,
+      );
       const { data: d2 } = await worker.recognize(c2);
       c2.width = c2.height = 0;
-      const out2 = extractCellWords(d2, rect, sx, sy, sw, sh, zoom2, pad2, stats.isDarkBg);
-      if (out2.length && (out.length === 0 || avgConf(out2) >= conf1)) out = out2;
+      const out2 = extractCellWords(
+        d2,
+        rect,
+        sx,
+        sy,
+        sw,
+        sh,
+        zoom2,
+        pad2,
+        stats.isDarkBg,
+      );
+      if (out2.length && (out.length === 0 || avgConf(out2) >= conf1))
+        out = out2;
     }
 
     return normalizeCellLines(out);
@@ -1088,7 +1173,9 @@ function detectTableByProjection(rgba, cw, ch, roi = null) {
     if (allWords.length < 4) return rawLines;
 
     const medH = median(allWords.map((w) => w.h)) || 12;
-    const filtered = allWords.filter((w) => w.h <= medH * 2.8 && w.h >= medH * 0.4);
+    const filtered = allWords.filter(
+      (w) => w.h <= medH * 2.8 && w.h >= medH * 0.4,
+    );
     if (!filtered.length) return rawLines;
 
     const byLine = new Map();
@@ -1105,7 +1192,9 @@ function detectTableByProjection(rgba, cw, ch, roi = null) {
       x1: Math.max(...ws.map((w) => w.x1)),
     });
 
-    const groups = [...byLine.values()].map(mkGroup).sort((a, b) => a.cy - b.cy);
+    const groups = [...byLine.values()]
+      .map(mkGroup)
+      .sort((a, b) => a.cy - b.cy);
     const merged = [];
     for (const g of groups) {
       let target = null;
@@ -1116,7 +1205,10 @@ function detectTableByProjection(rgba, cw, ch, roi = null) {
         const overlapX = Math.min(g.x1, m.x1) - Math.max(g.x0, m.x0);
         const minW = Math.min(g.x1 - g.x0, m.x1 - m.x0);
         const gapX = Math.max(g.x0 - m.x1, m.x0 - g.x1);
-        if (overlapX <= Math.max(medH * 0.5, minW * 0.1) && gapX <= medH * 4.5) {
+        if (
+          overlapX <= Math.max(medH * 0.5, minW * 0.1) &&
+          gapX <= medH * 4.5
+        ) {
           target = m;
           break;
         }
@@ -1194,7 +1286,9 @@ function detectTableByProjection(rgba, cw, ch, roi = null) {
         const colCells = b.cells.filter(
           (cell) => cell.c === c && cell.text && cell.text.trim(),
         );
-        const dataCells = colCells.filter((cell) => cell.r > 0 || /\d/.test(cell.text));
+        const dataCells = colCells.filter(
+          (cell) => cell.r > 0 || /\d/.test(cell.text),
+        );
         if (dataCells.length < 2) continue;
 
         const texts = dataCells.map((cell) => cell.text.trim());
@@ -1202,23 +1296,36 @@ function detectTableByProjection(rgba, cw, ch, roi = null) {
           (s) => looksNumeric(s) || looksDigitConfusion(s),
         );
         const pureNums = texts.filter(looksNumeric);
-        if (pureNums.length < 2 || numOrConf.length < dataCells.length * 0.4) continue;
+        if (pureNums.length < 2 || numOrConf.length < dataCells.length * 0.4)
+          continue;
 
         const hasZeroDotCol =
-          pureNums.filter((s) => /^0[.,]\d+$/.test(s)).length >= pureNums.length * 0.35;
+          pureNums.filter((s) => /^0[.,]\d+$/.test(s)).length >=
+          pureNums.length * 0.35;
         const decLens = pureNums
           .map((s) => (s.match(/[.,](\d+)$/) || [])[1])
           .filter(Boolean)
           .map((d) => d.length);
         const decLen =
-          decLens.length >= pureNums.length * 0.45 ? Math.round(median(decLens)) : 0;
+          decLens.length >= pureNums.length * 0.45
+            ? Math.round(median(decLens))
+            : 0;
 
         for (const cell of dataCells) {
           const orig = cell.text.trim();
-          const fixed = cleanNumericCell(orig, hasZeroDotCol, decLen, isDotDecimalTable);
+          const fixed = cleanNumericCell(
+            orig,
+            hasZeroDotCol,
+            decLen,
+            isDotDecimalTable,
+          );
           if (fixed && fixed !== orig) {
             cell.text = fixed;
-            if (cell.linesRuns && cell.linesRuns.length === 1 && cell.linesRuns[0].length) {
+            if (
+              cell.linesRuns &&
+              cell.linesRuns.length === 1 &&
+              cell.linesRuns[0].length
+            ) {
               cell.linesRuns = [[{ ...cell.linesRuns[0][0], text: fixed }]];
             }
           }
@@ -1233,7 +1340,8 @@ function detectTableByProjection(rgba, cw, ch, roi = null) {
     const allH = [];
     lines.forEach((l) => l.words.forEach((w) => allH.push(w.y1 - w.y0)));
     const refH = median(allH) || 10;
-    const baseSize = font && font.size ? font.size : clamp(refH / scale / 0.72, 6, 24);
+    const baseSize =
+      font && font.size ? font.size : clamp(refH / scale / 0.72, 6, 24);
     const blocks = [];
     for (const ln of lines) {
       if (!ln.words.length) continue;
@@ -1299,7 +1407,11 @@ function detectTableByProjection(rgba, cw, ch, roi = null) {
     const k = cw / baseW;
 
     // 0) Kaynak analizi (Ekran görüntüsü mü, fotoğraf mı?)
-    const srcInfo = classifyImageSource(ctx.getImageData(0, 0, cw, ch).data, cw, ch);
+    const srcInfo = classifyImageSource(
+      ctx.getImageData(0, 0, cw, ch).data,
+      cw,
+      ch,
+    );
 
     if (!srcInfo.isScreenshot) {
       if (!opts || opts.rectifyPhoto !== false) {
@@ -1348,7 +1460,9 @@ function detectTableByProjection(rgba, cw, ch, roi = null) {
     const scoreTables = (list) =>
       list.reduce((s, t) => s + (t.R >= 2 && t.C >= 2 ? t.R * t.C : 0), 0);
     const picked =
-      scoreTables(tablesEdge) >= scoreTables(tablesNormal) ? tablesEdge : tablesNormal;
+      scoreTables(tablesEdge) >= scoreTables(tablesNormal)
+        ? tablesEdge
+        : tablesNormal;
     let tables = filterNestedTables(picked).filter((t) => t.R >= 2 && t.C >= 2);
 
     let linelessGrid = false;
@@ -1421,7 +1535,9 @@ function detectTableByProjection(rgba, cw, ch, roi = null) {
 
         // Sayısal sütunlarda düşük güvenli veya harf karışmış hücreleri rakam moduyla yeniden oku
         for (let col = 0; col < t.C; col++) {
-          const colCells = t.cells.filter((cell) => cell.c === col && cell.r > 0);
+          const colCells = t.cells.filter(
+            (cell) => cell.c === col && cell.r > 0,
+          );
           let nonEmpty = 0,
             hasDigit = 0;
           for (const cell of colCells) {
@@ -1438,8 +1554,13 @@ function detectTableByProjection(rgba, cw, ch, roi = null) {
             for (const cell of colCells) {
               const entry = cellMap.get(cell);
               const words = entry.cellLines.flatMap((l) => l.words);
-              const txt = words.map((w) => w.t).join("").trim();
-              const cellConf = words.length ? mean(words.map((w) => w.c || 0)) : 0;
+              const txt = words
+                .map((w) => w.t)
+                .join("")
+                .trim();
+              const cellConf = words.length
+                ? mean(words.map((w) => w.c || 0))
+                : 0;
               if (
                 !txt ||
                 /[A-Za-zÇĞİÖŞÜçğıöşü]/.test(txt) ||
@@ -1484,17 +1605,23 @@ function detectTableByProjection(rgba, cw, ch, roi = null) {
           t.ys[t.ys.length - 1] - t.ys[0] + tol * 2,
         );
       }
-      const oStats = analyzeCellStats(octx.getImageData(0, 0, cw, ch).data, cw, ch);
+      const oStats = analyzeCellStats(
+        octx.getImageData(0, 0, cw, ch).data,
+        cw,
+        ch,
+      );
       if (oStats.hasInk) {
         onStep("Tablo dışı metinler okunuyor");
-        const { canvas: cleanOut, scale: outScale } = prepareCleanDocumentCanvas(
-          outside,
-          srcInfo.isScreenshot,
-        );
+        const { canvas: cleanOut, scale: outScale } =
+          prepareCleanDocumentCanvas(outside, srcInfo.isScreenshot);
         const { data } = await worker.recognize(cleanOut);
         const outH = cleanOut.height;
         cleanOut.width = cleanOut.height = 0;
-        lines.push(...normalizeDocumentLines(localWordsFromTesseract(data, outH, 1 / outScale)));
+        lines.push(
+          ...normalizeDocumentLines(
+            localWordsFromTesseract(data, outH, 1 / outScale),
+          ),
+        );
       }
       outside.width = outside.height = 0;
     } else {
@@ -1517,11 +1644,15 @@ function detectTableByProjection(rgba, cw, ch, roi = null) {
     try {
       const sample = [];
       lines.forEach((l) =>
-        l.words.forEach((w) => sample.push({ t: w.t, w: (w.x1 - w.x0) / cw, c: w.c })),
+        l.words.forEach((w) =>
+          sample.push({ t: w.t, w: (w.x1 - w.x0) / cw, c: w.c }),
+        ),
       );
       const m = await matchFontByWidths(sample, baseW);
       if (m) {
-        const fam = pe.pickSafeTurkishFont ? pe.pickSafeTurkishFont(m.family) : m.family;
+        const fam = pe.pickSafeTurkishFont
+          ? pe.pickSafeTurkishFont(m.family)
+          : m.family;
         font = { family: fam, size: m.size, bold: m.bold, italic: m.italic };
       }
     } catch (_) {}
@@ -1529,7 +1660,9 @@ function detectTableByProjection(rgba, cw, ch, roi = null) {
     const inkAt = (x0, y0, x1, y1) => {
       try {
         const [r, g, b] = sampleInkRgbFromCtx(ctx, cw, ch, x0, y0, x1, y1);
-        return 0.299 * r + 0.587 * g + 0.114 * b < 85 ? null : rgbToHex([r, g, b]);
+        return 0.299 * r + 0.587 * g + 0.114 * b < 85
+          ? null
+          : rgbToHex([r, g, b]);
       } catch (_) {
         return null;
       }
@@ -1602,12 +1735,16 @@ function detectTableByProjection(rgba, cw, ch, roi = null) {
     // 3) DÜZELTİLMİŞ 2. GEÇİŞ: export.js'in b.cols / b.rows koordinatları üzerinden sayısal sütun düzeltme
     if (model && model.blocks) {
       for (const b of model.blocks) {
-        if (b.type === "para" || !b.cells || !b.C || !b.cols || !b.rows) continue;
+        if (b.type === "para" || !b.cells || !b.C || !b.cols || !b.rows)
+          continue;
         for (let col = 0; col < b.C; col++) {
-          const colCells = b.cells.filter((cell) => cell.c === col && cell.r > 0);
+          const colCells = b.cells.filter(
+            (cell) => cell.c === col && cell.r > 0,
+          );
           const withText = colCells.filter((cell) => (cell.text || "").trim());
           const withDigit = withText.filter((cell) => /\d/.test(cell.text));
-          if (withText.length < 2 || withDigit.length / withText.length < 0.45) continue;
+          if (withText.length < 2 || withDigit.length / withText.length < 0.45)
+            continue;
 
           for (const cell of colCells) {
             const orig = (cell.text || "").trim();
@@ -1618,14 +1755,25 @@ function detectTableByProjection(rgba, cw, ch, roi = null) {
               y0: b.rows[cell.r] * k,
               y1: b.rows[cell.r + (cell.rs || 1)] * k,
             };
-            const retry = await recognizeCellPro(worker, c, ctx, rect, false, true);
+            const retry = await recognizeCellPro(
+              worker,
+              c,
+              ctx,
+              rect,
+              false,
+              true,
+            );
             const fixed = retry
               .map((l) => l.words.map((w) => w.t).join(""))
               .join("")
               .trim();
             if (fixed) {
               cell.text = fixed;
-              if (cell.linesRuns && cell.linesRuns.length === 1 && cell.linesRuns[0].length) {
+              if (
+                cell.linesRuns &&
+                cell.linesRuns.length === 1 &&
+                cell.linesRuns[0].length
+              ) {
                 cell.linesRuns = [[{ ...cell.linesRuns[0][0], text: fixed }]];
               }
             }

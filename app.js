@@ -2035,3 +2035,9 @@ function syncActivePageOnScroll() {
     { passive: true },
   );
 })();
+if (
+  location.hostname === "127.0.0.1" ||
+  /Electron/i.test(navigator.userAgent)
+) {
+  document.querySelector(".portable-dl")?.remove();
+}
