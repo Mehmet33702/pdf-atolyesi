@@ -1128,6 +1128,7 @@ body.panel-open .stage {
 }
 
 /* ================= RESPONSIVE ================= */
+
 @media (max-width: 960px) {
   .top-actions .btn span {
     display: none;
@@ -1199,6 +1200,7 @@ body.panel-open .stage {
     display: inline-flex;
   }
 
+  /* Yalnızca .toolbar menüsü içindekilerin alta sığması ve hizalanması */
   .toolbar {
     height: auto;
     min-height: 50px;
@@ -1337,8 +1339,8 @@ body.panel-open .stage {
   .bottom-bar,
   .subbar {
     display: flex;
-    flex-wrap: wrap;          /* Sığmayanlar bir alta geçer */
-    overflow-x: auto;           /* Gerekirse yatay kaydırılır */
+    flex-wrap: wrap; /* Sığmayanlar bir alta geçer */
+    overflow-x: auto; /* Gerekirse yatay kaydırılır */
     -webkit-overflow-scrolling: touch;
     gap: 6px;
     max-width: 100%;
@@ -1347,6 +1349,6 @@ body.panel-open .stage {
   .toolbar > *,
   .bottom-bar > *,
   .subbar > * {
-    flex-shrink: 0;             /* Butonların ezilip kaybolmasını önler */
+    flex-shrink: 0; /* Butonların ezilip kaybolmasını önler */
   }
 }
