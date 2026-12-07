@@ -1380,68 +1380,97 @@ $("#save").onclick = () => save(false);
 $("#saveAs").onclick = () => save(true);
 
 /* ---------- Yazdır ---------- */
+async function renderPageForPrint(pg) {
+  const R = rotOf(pg);
+  const pw = R % 180 ? pg.h : pg.w;
+  const ph = R % 180 ? pg.w : pg.h;
+  const scale = Math.max(2, Math.min(3, 2400 / Math.max(pw, ph)));
+
+  const page = await S.doc.getPage(pg.n);
+  const vp = page.getViewport({ scale, rotation: R });
+
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(vp.width);
+  canvas.height = Math.round(vp.height);
+  const ctx = canvas.getContext("2d");
+
+  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+
+  if (pg.shapes && pg.shapes.length) {
+    ctx.save();
+    if (R === 90) {
+      ctx.translate(canvas.width, 0);
+      ctx.rotate(Math.PI / 2);
+    } else if (R === 180) {
+      ctx.translate(canvas.width, canvas.height);
+      ctx.rotate(Math.PI);
+    } else if (R === 270) {
+      ctx.translate(0, canvas.height);
+      ctx.rotate(-Math.PI / 2);
+    }
+    const W = R % 180 ? canvas.height : canvas.width;
+    const H = R % 180 ? canvas.width : canvas.height;
+    shapes(ctx, pg.shapes, W, H);
+    ctx.restore();
+  }
+
+  return { dataUrl: canvas.toDataURL("image/png"), pw, ph };
+}
+
 async function printPdf() {
-  if (!S.doc) return;
+  if (!S.doc || !S.pgs.length) return;
   if (S.closeEditor) S.closeEditor(false);
 
   const btn = $("#print");
   btn.disabled = true;
-  let url = null;
+
+  let printArea = document.getElementById("print-area");
+  if (printArea) printArea.remove();
+
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    window.removeEventListener("afterprint", cleanup);
+    const el = document.getElementById("print-area");
+    if (el) el.remove();
+  };
+
   try {
     toast("Yazdırma belgesi hazırlanıyor...");
-    const data = await buildPdfBytes();
-    const blob = new Blob([data], { type: "application/pdf" });
-    url = URL.createObjectURL(blob);
+    printArea = document.createElement("div");
+    printArea.id = "print-area";
+    printArea.setAttribute("aria-hidden", "true");
 
-    let frame = document.getElementById("print-frame");
-    if (frame) frame.remove();
-    frame = document.createElement("iframe");
-    frame.id = "print-frame";
-    frame.style.position = "fixed";
-    frame.style.right = "0";
-    frame.style.bottom = "0";
-    frame.style.width = "0";
-    frame.style.height = "0";
-    frame.style.border = "0";
-    frame.setAttribute("aria-hidden", "true");
-    document.body.appendChild(frame);
+    for (const pg of S.pgs) {
+      const { dataUrl, pw, ph } = await renderPageForPrint(pg);
+      const sheet = document.createElement("div");
+      sheet.className = "print-sheet";
+      sheet.style.aspectRatio = `${pw} / ${ph}`;
 
-    let printed = false;
-    const doPrint = () => {
-      if (printed) return;
-      printed = true;
-      try {
-        frame.contentWindow.focus();
-        frame.contentWindow.print();
-      } catch (_) {
-        window.open(url, "_blank");
-      }
-      setTimeout(() => {
-        if (frame && frame.parentNode) frame.remove();
-        if (url) URL.revokeObjectURL(url);
-      }, 60000);
-    };
+      const img = document.createElement("img");
+      img.src = dataUrl;
+      img.alt = `Sayfa ${pg.n}`;
+      sheet.appendChild(img);
+      printArea.appendChild(sheet);
+    }
 
-    frame.onload = () => setTimeout(doPrint, 200);
-    frame.src = url;
+    document.body.appendChild(printArea);
+    window.addEventListener("afterprint", cleanup, { once: true });
 
-    setTimeout(() => {
-      if (!printed) {
-        try {
-          frame.contentWindow.focus();
-          frame.contentWindow.print();
-          printed = true;
-        } catch (_) {
-          window.open(url, "_blank");
-          printed = true;
-        }
-      }
-    }, 1500);
+    await new Promise((r) =>
+      requestAnimationFrame(() => requestAnimationFrame(r)),
+    );
+    window.focus();
+    window.print();
+
+    setTimeout(cleanup, 15000);
   } catch (e) {
-    if (url) URL.revokeObjectURL(url);
+    cleanup();
     toast("Yazdırma hazırlanamadı: " + (e.message || "bilinmeyen hata"), true);
+  } finally {
+    btn.disabled = false;
   }
-  btn.disabled = false;
 }
 
 $("#print").onclick = printPdf;

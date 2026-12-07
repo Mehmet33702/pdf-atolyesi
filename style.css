@@ -1324,14 +1324,25 @@ body.panel-open .stage {
     padding: 0 !important;
   }
   #pages {
-    padding: 0 !important;
-    gap: 0 !important;
+    display: none !important;
   }
-  .sheet {
-    box-shadow: none !important;
-    border: 0 !important;
-    margin: 0 auto;
+  #print-area {
+    display: block !important;
+    width: 100%;
+  }
+  .print-sheet {
+    width: 100%;
     page-break-after: always;
+    break-after: page;
+  }
+  .print-sheet:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+  .print-sheet img {
+    width: 100%;
+    height: auto;
+    display: block;
   }
 }
 @media (max-width: 768px) {
