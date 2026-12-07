@@ -1128,14 +1128,18 @@ body.panel-open .stage {
 }
 
 /* ================= RESPONSIVE ================= */
-
 @media (max-width: 960px) {
-  .top-actions .btn span {
+  .top-actions .btn span,
+  .toolbar .tool span {
     display: none;
   }
   .top-actions .btn {
     padding: 0;
     width: 38px;
+    justify-content: center;
+  }
+  .toolbar .tool {
+    padding: 0 8px;
     justify-content: center;
   }
 }
@@ -1302,6 +1306,10 @@ body.panel-open .stage {
 }
 
 /* ================= YAZDIRMA ================= */
+#print-area {
+  display: none;
+}
+
 @media print {
   .topbar,
   .toolbar,
@@ -1343,23 +1351,5 @@ body.panel-open .stage {
     width: 100%;
     height: auto;
     display: block;
-  }
-}
-@media (max-width: 768px) {
-  .toolbar,
-  .bottom-bar,
-  .subbar {
-    display: flex;
-    flex-wrap: wrap; /* Sığmayanlar bir alta geçer */
-    overflow-x: auto; /* Gerekirse yatay kaydırılır */
-    -webkit-overflow-scrolling: touch;
-    gap: 6px;
-    max-width: 100%;
-  }
-
-  .toolbar > *,
-  .bottom-bar > *,
-  .subbar > * {
-    flex-shrink: 0; /* Butonların ezilip kaybolmasını önler */
   }
 }
